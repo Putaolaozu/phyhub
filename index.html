@@ -3,80 +3,115 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>物理科组网盘写入测试</title>
+    <meta name="color-scheme" content="light" />
+    <title>物理科组公共索引测试</title>
     <style>
       :root {
-        color-scheme: light;
-        font-family: "Microsoft YaHei", system-ui, sans-serif;
+        font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+        color: #1f2937;
+        background: #f3f5f8;
       }
       * {
         box-sizing: border-box;
       }
       body {
         margin: 0;
-        padding: 28px 16px;
-        background: #f3f5f7;
-        color: #202833;
+        padding: 28px 16px 48px;
       }
       main {
-        max-width: 760px;
+        max-width: 900px;
         margin: 0 auto;
+      }
+      header,
+      section {
         background: #fff;
-        border: 1px solid #e1e6eb;
-        border-radius: 16px;
-        padding: 26px;
-        box-shadow: 0 8px 28px #182b3d0b;
+        border: 1px solid #e2e7ed;
+        border-radius: 14px;
+        padding: 22px;
+        margin-bottom: 16px;
       }
       h1 {
         margin: 0 0 8px;
-        font-size: 24px;
+        font-size: 25px;
+      }
+      h2 {
+        margin: 0 0 14px;
+        font-size: 18px;
       }
       p {
-        line-height: 1.7;
+        line-height: 1.65;
       }
-      .sub,
       .muted {
-        color: #657384;
+        color: #657386;
+        font-size: 13px;
+      }
+      .path {
+        margin: 12px 0;
+        padding: 11px 13px;
+        background: #f3f6f9;
+        border-radius: 8px;
+        font-family: Consolas, monospace;
+        overflow-wrap: anywhere;
       }
       .notice {
-        margin: 18px 0;
-        padding: 14px 16px;
-        border: 1px solid #ead9a6;
-        background: #fff9e9;
-        border-radius: 10px;
-        line-height: 1.75;
+        padding: 13px 15px;
+        background: #fff8e8;
+        border: 1px solid #f0dfb4;
+        border-radius: 9px;
+        line-height: 1.65;
       }
-      .actions {
+      .row {
         display: flex;
         flex-wrap: wrap;
         gap: 10px;
-        margin-top: 20px;
+        align-items: center;
       }
       button {
         border: 0;
-        border-radius: 9px;
-        padding: 11px 16px;
+        border-radius: 8px;
+        padding: 11px 15px;
         background: #1769aa;
         color: #fff;
-        font-size: 15px;
+        font-size: 14px;
         cursor: pointer;
       }
       button.secondary {
-        background: #e8edf2;
+        background: #e9eef3;
         color: #263442;
       }
       button:disabled {
-        opacity: 0.48;
+        opacity: 0.5;
         cursor: not-allowed;
       }
+      label {
+        display: block;
+        margin: 12px 0 6px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      input,
+      select {
+        width: 100%;
+        max-width: 100%;
+        padding: 11px 12px;
+        border: 1px solid #cfd7e0;
+        border-radius: 8px;
+        font: inherit;
+        background: #fff;
+      }
+      .fields {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
       #status {
-        margin-top: 18px;
-        padding: 13px 15px;
-        border-radius: 9px;
+        margin-top: 14px;
+        padding: 12px 14px;
+        border-radius: 8px;
         background: #f1f3f5;
-        color: #465363;
+        color: #475569;
+        line-height: 1.6;
         white-space: pre-wrap;
-        line-height: 1.65;
         overflow-wrap: anywhere;
       }
       #status.ok {
@@ -84,209 +119,372 @@
         color: #17633b;
       }
       #status.err {
-        background: #fff1f0;
-        color: #9e2f27;
+        background: #fff0ef;
+        color: #a12e27;
       }
-      #result {
-        display: none;
-        margin-top: 16px;
-        padding: 14px;
-        border: 1px solid #dfe5ea;
-        border-radius: 10px;
+      .table-wrap {
+        overflow-x: auto;
       }
-      pre {
-        margin: 10px 0 0;
-        padding: 12px;
-        background: #f5f7f9;
-        border-radius: 8px;
-        overflow: auto;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
       }
-      code {
-        background: #eef1f4;
-        border-radius: 4px;
-        padding: 2px 5px;
+      th,
+      td {
+        text-align: left;
+        padding: 11px 9px;
+        border-bottom: 1px solid #e8edf2;
+        vertical-align: top;
       }
-      .small {
-        margin-top: 20px;
-        color: #74808c;
-        font-size: 13px;
+      th {
+        color: #657386;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      td small {
+        color: #738092;
+        display: block;
+        margin-top: 4px;
+      }
+      .empty {
+        padding: 24px 12px;
+        text-align: center;
+        color: #7a8795;
+      }
+      .count {
+        color: #1769aa;
+        font-weight: 700;
+      }
+      @media (max-width: 640px) {
+        body {
+          padding: 14px 10px 30px;
+        }
+        header,
+        section {
+          padding: 17px;
+        }
+        .fields {
+          grid-template-columns: 1fr;
+          gap: 0;
+        }
+        h1 {
+          font-size: 21px;
+        }
       }
     </style>
   </head>
   <body>
     <main>
-      <h1>物理科组网盘写入测试</h1>
-      <p class="sub">
-        第二阶段：验证浏览器是否能在已授权的 Z 盘中创建文件夹、写入
-        JSON，并重新读取它。
-      </p>
+      <header>
+        <h1>物理科组公共索引测试</h1>
+        <p class="muted">
+          第三阶段：验证不同电脑能否向同一个 SMB
+          共享目录分别写入资源记录，并读取彼此写入的记录。
+        </p>
+        <div class="notice">
+          <strong>安全说明：</strong>本测试只在网盘中创建专用测试目录和若干 JSON
+          测试记录，不会修改、移动或删除现有教学资料。请不要在这里填写真实密码或敏感信息。
+        </div>
+        <div class="path">
+          Z盘根目录 / __网页读写测试__ / 公共索引测试 / resources /
+        </div>
+        <div class="row">
+          <button id="connect">① 连接 Z 盘（读写）</button>
+          <button id="refresh" class="secondary" disabled>
+            ② 刷新公共索引
+          </button>
+        </div>
+        <div id="status" role="status">
+          尚未连接。请先在当前电脑选择 Z 盘根目录。
+        </div>
+      </header>
 
-      <div class="notice">
-        <strong>安全提示</strong><br />
-        本测试会在你选择的网盘根目录中创建一个名为
-        <code>__网页读写测试__</code> 的文件夹，并在里面新建一个独立的 JSON
-        测试文件。<br />
-        不会覆盖、移动或删除原有资料。测试成功后，你可以在资源管理器中手动删除这个测试文件夹。
-      </div>
-
-      <div class="actions">
-        <button id="connect">① 选择 Z 盘并申请读写权限</button>
-        <button id="write" disabled>② 创建测试文件并验证</button>
-      </div>
-
-      <div id="status" role="status">尚未连接。请先选择网盘目录。</div>
-      <section id="result">
-        <strong>本次写入的测试内容</strong>
-        <pre id="json"></pre>
+      <section>
+        <h2>新增一条测试记录</h2>
+        <p class="muted">
+          在电脑 A 和电脑 B 上分别填写不同的测试标识并提交。每条记录会生成独立
+          UUID 文件，不会覆盖其他人的记录。
+        </p>
+        <div class="fields">
+          <div>
+            <label for="author">测试电脑标识</label>
+            <input
+              id="author"
+              maxlength="40"
+              placeholder="例如：电脑 A / 电脑 B"
+              value="电脑 A"
+            />
+          </div>
+          <div>
+            <label for="category">测试分类</label>
+            <select id="category">
+              <option>测试分类 A</option>
+              <option>测试分类 B</option>
+              <option>教学课件</option>
+              <option>试题与试卷</option>
+              <option>实验与仿真</option>
+            </select>
+          </div>
+        </div>
+        <label for="title">资源名称</label>
+        <input
+          id="title"
+          maxlength="100"
+          placeholder="例如：电脑 A 新增的索引测试记录"
+          value="电脑 A 新增的索引测试记录"
+        />
+        <div class="row" style="margin-top: 16px">
+          <button id="add" disabled>③ 写入一条公共记录</button>
+        </div>
       </section>
 
-      <p class="small">
-        注意：必须通过 HTTPS 的 GitHub Pages 地址打开本页面，并使用支持 File
-        System Access API 的 Chrome 或
-        Edge。浏览器会要求你明确授权读写。测试文件名带有随机标识，避免覆盖之前的测试文件。
+      <section>
+        <div
+          class="row"
+          style="justify-content: space-between; margin-bottom: 12px"
+        >
+          <h2 style="margin: 0">共享目录中的记录</h2>
+          <span class="count" id="count">0 条</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>资源名称</th>
+                <th>分类</th>
+                <th>写入者</th>
+                <th>写入时间</th>
+                <th>记录 ID</th>
+              </tr>
+            </thead>
+            <tbody id="records">
+              <tr>
+                <td colspan="5" class="empty">连接网盘并刷新后显示记录。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <p class="muted">
+        测试提示：电脑 A 写入后，电脑 B
+        连接同一个共享目录并点击“刷新公共索引”，应看到电脑 A 的记录。随后电脑 B
+        再写入一条，电脑 A 刷新后应看到两条记录。最终以资源管理器中实际生成的
+        JSON 文件为准。
       </p>
     </main>
     <script>
-      const connectButton = document.getElementById("connect");
-      const writeButton = document.getElementById("write");
-      const statusBox = document.getElementById("status");
-      const resultBox = document.getElementById("result");
-      const jsonBox = document.getElementById("json");
+      (() => {
+        "use strict";
+        const connectButton = document.getElementById("connect");
+        const refreshButton = document.getElementById("refresh");
+        const addButton = document.getElementById("add");
+        const statusBox = document.getElementById("status");
+        const recordsBody = document.getElementById("records");
+        const countBox = document.getElementById("count");
+        let rootHandle = null;
+        let recordsHandle = null;
 
-      let rootHandle = null;
-
-      function setStatus(message, type = "") {
-        statusBox.textContent = message;
-        statusBox.className = type;
-      }
-
-      connectButton.addEventListener("click", async () => {
-        rootHandle = null;
-        writeButton.disabled = true;
-        resultBox.style.display = "none";
-
-        if (!("showDirectoryPicker" in window)) {
-          setStatus(
-            "当前浏览器不支持目录选择 API。请使用最新版 Chrome 或 Edge。",
-            "err",
-          );
-          return;
+        function setStatus(message, type = "") {
+          statusBox.textContent = message;
+          statusBox.className = type;
         }
 
-        try {
-          setStatus("请在系统窗口中选择 Z: 科组网盘……");
-          const handle = await window.showDirectoryPicker({
-            id: "physics-group-share-write-test",
-            mode: "readwrite",
-          });
+        function makeId() {
+          if (crypto.randomUUID) return crypto.randomUUID();
+          const bytes = new Uint8Array(16);
+          crypto.getRandomValues(bytes);
+          return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(
+            "",
+          );
+        }
 
-          const permission = await handle.queryPermission({
-            mode: "readwrite",
+        async function ensurePermission(handle) {
+          let permission = await handle.queryPermission({ mode: "readwrite" });
+          if (permission !== "granted")
+            permission = await handle.requestPermission({ mode: "readwrite" });
+          if (permission !== "granted")
+            throw new Error("浏览器没有授予该目录读写权限。");
+        }
+
+        async function getRecordsDirectory(root, create) {
+          const testDir = await root.getDirectoryHandle("__网页读写测试__", {
+            create,
           });
-          let finalPermission = permission;
-          if (permission !== "granted") {
-            finalPermission = await handle.requestPermission({
-              mode: "readwrite",
-            });
+          const sharedDir = await testDir.getDirectoryHandle("公共索引测试", {
+            create,
+          });
+          return await sharedDir.getDirectoryHandle("resources", { create });
+        }
+
+        async function refreshRecords() {
+          if (!recordsHandle) throw new Error("请先连接网盘。");
+          await ensurePermission(rootHandle);
+          const items = [];
+          for await (const [name, handle] of recordsHandle.entries()) {
+            if (handle.kind !== "file" || !name.toLowerCase().endsWith(".json"))
+              continue;
+            try {
+              const file = await handle.getFile();
+              const data = JSON.parse(await file.text());
+              if (data && data.schema === "physics-group-resource-test-v1") {
+                items.push({ ...data, fileName: name });
+              }
+            } catch (error) {
+              items.push({
+                title: "无法解析的 JSON 记录",
+                category: "读取错误",
+                author: "—",
+                createdAt: "",
+                id: name,
+                fileName: name,
+                error: error.message,
+              });
+            }
           }
+          items.sort((a, b) =>
+            String(b.createdAt).localeCompare(String(a.createdAt)),
+          );
+          renderRecords(items);
+          return items.length;
+        }
 
-          if (finalPermission !== "granted") {
+        function renderRecords(items) {
+          recordsBody.replaceChildren();
+          countBox.textContent = `${items.length} 条`;
+          if (!items.length) {
+            const tr = document.createElement("tr");
+            const td = document.createElement("td");
+            td.colSpan = 5;
+            td.className = "empty";
+            td.textContent = "暂时没有记录。可以先新增一条测试记录。";
+            tr.append(td);
+            recordsBody.append(tr);
+            return;
+          }
+          for (const item of items) {
+            const tr = document.createElement("tr");
+            const values = [
+              item.title || "（无标题）",
+              item.category || "—",
+              item.author || "—",
+              item.createdAt ? new Date(item.createdAt).toLocaleString() : "—",
+              item.id || item.fileName || "—",
+            ];
+            values.forEach((value, index) => {
+              const td = document.createElement("td");
+              td.textContent = value;
+              if (index === 4) td.style.fontFamily = "Consolas, monospace";
+              tr.append(td);
+            });
+            recordsBody.append(tr);
+          }
+        }
+
+        connectButton.addEventListener("click", async () => {
+          rootHandle = null;
+          recordsHandle = null;
+          refreshButton.disabled = true;
+          addButton.disabled = true;
+          if (!("showDirectoryPicker" in window)) {
             setStatus(
-              `已选择目录：${handle.name}\n但浏览器没有获得读写授权，因此不能继续写入。\n当前权限状态：${finalPermission}`,
+              "当前浏览器不支持目录选择 API。请使用最新版 Chrome 或 Edge。",
               "err",
             );
             return;
           }
-
-          rootHandle = handle;
-          writeButton.disabled = false;
-          setStatus(
-            `连接成功：${handle.name}\n读写权限：已授权\n下一步会在网盘根目录创建一个专用测试文件夹和 JSON 文件。`,
-            "ok",
-          );
-        } catch (error) {
-          if (error?.name === "AbortError") {
-            setStatus("你取消了目录选择，尚未进行写入。");
-          } else {
-            setStatus(
-              `连接或申请权限失败。\n错误类型：${error?.name || "UnknownError"}\n错误信息：${error?.message || String(error)}`,
-              "err",
-            );
-          }
-        }
-      });
-
-      writeButton.addEventListener("click", async () => {
-        if (!rootHandle) {
-          setStatus("请先连接网盘。", "err");
-          return;
-        }
-
-        writeButton.disabled = true;
-        resultBox.style.display = "none";
-
-        try {
-          const permission = await rootHandle.queryPermission({
-            mode: "readwrite",
-          });
-          if (permission !== "granted") {
-            const requested = await rootHandle.requestPermission({
+          try {
+            setStatus("请在系统窗口中选择 Z 盘根目录……");
+            const selected = await window.showDirectoryPicker({
+              id: "physics-group-shared-index-test",
               mode: "readwrite",
             });
-            if (requested !== "granted") {
-              throw new Error("没有获得网盘读写权限。");
-            }
+            await ensurePermission(selected);
+            rootHandle = selected;
+            recordsHandle = await getRecordsDirectory(rootHandle, true);
+            refreshButton.disabled = false;
+            addButton.disabled = false;
+            setStatus(
+              `连接成功：${rootHandle.name}\n公共索引目录已准备好。\n路径：__网页读写测试__/公共索引测试/resources/`,
+              "ok",
+            );
+            const count = await refreshRecords();
+            setStatus(
+              `连接成功：${rootHandle.name}\n已读取 ${count} 条公共测试记录。\n现在可以新增记录，或让另一台电脑连接同一个共享目录进行交叉验证。`,
+              "ok",
+            );
+          } catch (error) {
+            if (error?.name === "AbortError") setStatus("你取消了目录选择。");
+            else
+              setStatus(
+                `连接失败。\n错误类型：${error?.name || "UnknownError"}\n错误信息：${error?.message || String(error)}`,
+                "err",
+              );
           }
+        });
 
-          const testDir = await rootHandle.getDirectoryHandle(
-            "__网页读写测试__",
-            { create: true },
-          );
-          const token = crypto.randomUUID
-            ? crypto.randomUUID()
-            : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-          const fileName = `write-test-${token}.json`;
-          const payload = {
-            purpose: "SMB browser write/read verification",
-            result: "write-test",
-            createdAt: new Date().toISOString(),
-            browser: navigator.userAgent,
-            directory: rootHandle.name,
-            token,
-          };
-          const text = JSON.stringify(payload, null, 2);
-
-          const fileHandle = await testDir.getFileHandle(fileName, {
-            create: true,
-          });
-          const writable = await fileHandle.createWritable();
-          await writable.write(text);
-          await writable.close();
-
-          const file = await fileHandle.getFile();
-          const readBack = await file.text();
-          const parsed = JSON.parse(readBack);
-          if (parsed.token !== token || parsed.result !== "write-test") {
-            throw new Error("文件已写入，但重新读取后的内容校验不一致。");
+        refreshButton.addEventListener("click", async () => {
+          refreshButton.disabled = true;
+          try {
+            const count = await refreshRecords();
+            setStatus(
+              `刷新完成：当前公共索引中有 ${count} 条有效测试记录。`,
+              "ok",
+            );
+          } catch (error) {
+            setStatus(
+              `刷新失败。\n错误类型：${error?.name || "UnknownError"}\n错误信息：${error?.message || String(error)}`,
+              "err",
+            );
+          } finally {
+            refreshButton.disabled = false;
           }
+        });
 
-          jsonBox.textContent = readBack;
-          resultBox.style.display = "block";
-          setStatus(
-            `写入并读取验证成功！\n网盘：${rootHandle.name}\n测试位置：__网页读写测试__/${fileName}\n文件大小：${file.size} 字节\n\n浏览器已经成功在共享目录创建文件夹、写入 JSON，并重新读取校验。请到资源管理器中确认该文件也能看见。`,
-            "ok",
-          );
-        } catch (error) {
-          setStatus(
-            `写入或读取验证失败。\n错误类型：${error?.name || "UnknownError"}\n错误信息：${error?.message || String(error)}\n\n请把这段错误信息发给我。`,
-            "err",
-          );
-        } finally {
-          writeButton.disabled = false;
-        }
-      });
+        addButton.addEventListener("click", async () => {
+          addButton.disabled = true;
+          try {
+            await ensurePermission(rootHandle);
+            const title = document.getElementById("title").value.trim();
+            const author = document.getElementById("author").value.trim();
+            const category = document.getElementById("category").value;
+            if (!title || !author)
+              throw new Error("资源名称和测试电脑标识都不能为空。");
+            const id = makeId();
+            const payload = {
+              schema: "physics-group-resource-test-v1",
+              id,
+              title,
+              category,
+              author,
+              createdAt: new Date().toISOString(),
+            };
+            const fileName = `${id}.json`;
+            const fileHandle = await recordsHandle.getFileHandle(fileName, {
+              create: true,
+            });
+            const writable = await fileHandle.createWritable();
+            await writable.write(JSON.stringify(payload, null, 2));
+            await writable.close();
+            const written = await fileHandle.getFile();
+            const verified = JSON.parse(await written.text());
+            if (verified.id !== id || verified.title !== title)
+              throw new Error("文件写入后的回读校验失败。");
+            const count = await refreshRecords();
+            setStatus(
+              `公共记录写入并回读成功！\n文件：${fileName}\n当前已读取 ${count} 条记录。\n请在另一台电脑打开同一网页、连接同一个共享目录，再点击“刷新公共索引”。`,
+              "ok",
+            );
+          } catch (error) {
+            setStatus(
+              `新增记录失败。\n错误类型：${error?.name || "UnknownError"}\n错误信息：${error?.message || String(error)}`,
+              "err",
+            );
+          } finally {
+            addButton.disabled = false;
+          }
+        });
+      })();
     </script>
   </body>
 </html>
