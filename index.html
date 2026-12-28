@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>物理科组网盘写入测试</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: "Microsoft YaHei", system-ui, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 28px 16px;
+        background: #f3f5f7;
+        color: #202833;
+      }
+      main {
+        max-width: 760px;
+        margin: 0 auto;
+        background: #fff;
+        border: 1px solid #e1e6eb;
+        border-radius: 16px;
+        padding: 26px;
+        box-shadow: 0 8px 28px #182b3d0b;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 24px;
+      }
+      p {
+        line-height: 1.7;
+      }
+      .sub,
+      .muted {
+        color: #657384;
+      }
+      .notice {
+        margin: 18px 0;
+        padding: 14px 16px;
+        border: 1px solid #ead9a6;
+        background: #fff9e9;
+        border-radius: 10px;
+        line-height: 1.75;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 20px;
+      }
+      button {
+        border: 0;
+        border-radius: 9px;
+        padding: 11px 16px;
+        background: #1769aa;
+        color: #fff;
+        font-size: 15px;
+        cursor: pointer;
+      }
+      button.secondary {
+        background: #e8edf2;
+        color: #263442;
+      }
+      button:disabled {
+        opacity: 0.48;
+        cursor: not-allowed;
+      }
+      #status {
+        margin-top: 18px;
+        padding: 13px 15px;
+        border-radius: 9px;
+        background: #f1f3f5;
+        color: #465363;
+        white-space: pre-wrap;
+        line-height: 1.65;
+        overflow-wrap: anywhere;
+      }
+      #status.ok {
+        background: #edf8f1;
+        color: #17633b;
+      }
+      #status.err {
+        background: #fff1f0;
+        color: #9e2f27;
+      }
+      #result {
+        display: none;
+        margin-top: 16px;
+        padding: 14px;
+        border: 1px solid #dfe5ea;
+        border-radius: 10px;
+      }
+      pre {
+        margin: 10px 0 0;
+        padding: 12px;
+        background: #f5f7f9;
+        border-radius: 8px;
+        overflow: auto;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      code {
+        background: #eef1f4;
+        border-radius: 4px;
+        padding: 2px 5px;
+      }
+      .small {
+        margin-top: 20px;
+        color: #74808c;
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>物理科组网盘写入测试</h1>
+      <p class="sub">
+        第二阶段：验证浏览器是否能在已授权的 Z 盘中创建文件夹、写入
+        JSON，并重新读取它。
+      </p>
+
+      <div class="notice">
+        <strong>安全提示</strong><br />
+        本测试会在你选择的网盘根目录中创建一个名为
+        <code>__网页读写测试__</code> 的文件夹，并在里面新建一个独立的 JSON
+        测试文件。<br />
+        不会覆盖、移动或删除原有资料。测试成功后，你可以在资源管理器中手动删除这个测试文件夹。
+      </div>
+
+      <div class="actions">
+        <button id="connect">① 选择 Z 盘并申请读写权限</button>
+        <button id="write" disabled>② 创建测试文件并验证</button>
+      </div>
+
+      <div id="status" role="status">尚未连接。请先选择网盘目录。</div>
+      <section id="result">
+        <strong>本次写入的测试内容</strong>
+        <pre id="json"></pre>
+      </section>
+
+      <p class="small">
+        注意：必须通过 HTTPS 的 GitHub Pages 地址打开本页面，并使用支持 File
+        System Access API 的 Chrome 或
+        Edge。浏览器会要求你明确授权读写。测试文件名带有随机标识，避免覆盖之前的测试文件。
+      </p>
+    </main>
+    <script>
+      const connectButton = document.getElementById("connect");
+      const writeButton = document.getElementById("write");
+      const statusBox = document.getElementById("status");
+      const resultBox = document.getElementById("result");
+      const jsonBox = document.getElementById("json");
+
+      let rootHandle = null;
+
+      function setStatus(message, type = "") {
+        statusBox.textContent = message;
+        statusBox.className = type;
+      }
+
+      connectButton.addEventListener("click", async () => {
+        rootHandle = null;
+        writeButton.disabled = true;
+        resultBox.style.display = "none";
+
+        if (!("showDirectoryPicker" in window)) {
+          setStatus(
+            "当前浏览器不支持目录选择 API。请使用最新版 Chrome 或 Edge。",
+            "err",
+          );
+          return;
+        }
+
+        try {
+          setStatus("请在系统窗口中选择 Z: 科组网盘……");
+          const handle = await window.showDirectoryPicker({
+            id: "physics-group-share-write-test",
+            mode: "readwrite",
+          });
+
+          const permission = await handle.queryPermission({
+            mode: "readwrite",
+          });
+          let finalPermission = permission;
+          if (permission !== "granted") {
+            finalPermission = await handle.requestPermission({
+              mode: "readwrite",
+            });
+          }
+
+          if (finalPermission !== "granted") {
+            setStatus(
+              `已选择目录：${handle.name}\n但浏览器没有获得读写授权，因此不能继续写入。\n当前权限状态：${finalPermission}`,
+              "err",
+            );
+            return;
+          }
+
+          rootHandle = handle;
+          writeButton.disabled = false;
+          setStatus(
+            `连接成功：${handle.name}\n读写权限：已授权\n下一步会在网盘根目录创建一个专用测试文件夹和 JSON 文件。`,
+            "ok",
+          );
+        } catch (error) {
+          if (error?.name === "AbortError") {
+            setStatus("你取消了目录选择，尚未进行写入。");
+          } else {
+            setStatus(
+              `连接或申请权限失败。\n错误类型：${error?.name || "UnknownError"}\n错误信息：${error?.message || String(error)}`,
+              "err",
+            );
+          }
+        }
+      });
+
+      writeButton.addEventListener("click", async () => {
+        if (!rootHandle) {
+          setStatus("请先连接网盘。", "err");
+          return;
+        }
+
+        writeButton.disabled = true;
+        resultBox.style.display = "none";
+
+        try {
+          const permission = await rootHandle.queryPermission({
+            mode: "readwrite",
+          });
+          if (permission !== "granted") {
+            const requested = await rootHandle.requestPermission({
+              mode: "readwrite",
+            });
+            if (requested !== "granted") {
+              throw new Error("没有获得网盘读写权限。");
+            }
+          }
+
+          const testDir = await rootHandle.getDirectoryHandle(
+            "__网页读写测试__",
+            { create: true },
+          );
+          const token = crypto.randomUUID
+            ? crypto.randomUUID()
+            : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+          const fileName = `write-test-${token}.json`;
+          const payload = {
+            purpose: "SMB browser write/read verification",
+            result: "write-test",
+            createdAt: new Date().toISOString(),
+            browser: navigator.userAgent,
+            directory: rootHandle.name,
+            token,
+          };
+          const text = JSON.stringify(payload, null, 2);
+
+          const fileHandle = await testDir.getFileHandle(fileName, {
+            create: true,
+          });
+          const writable = await fileHandle.createWritable();
+          await writable.write(text);
+          await writable.close();
+
+          const file = await fileHandle.getFile();
+          const readBack = await file.text();
+          const parsed = JSON.parse(readBack);
+          if (parsed.token !== token || parsed.result !== "write-test") {
+            throw new Error("文件已写入，但重新读取后的内容校验不一致。");
+          }
+
+          jsonBox.textContent = readBack;
+          resultBox.style.display = "block";
+          setStatus(
+            `写入并读取验证成功！\n网盘：${rootHandle.name}\n测试位置：__网页读写测试__/${fileName}\n文件大小：${file.size} 字节\n\n浏览器已经成功在共享目录创建文件夹、写入 JSON，并重新读取校验。请到资源管理器中确认该文件也能看见。`,
+            "ok",
+          );
+        } catch (error) {
+          setStatus(
+            `写入或读取验证失败。\n错误类型：${error?.name || "UnknownError"}\n错误信息：${error?.message || String(error)}\n\n请把这段错误信息发给我。`,
+            "err",
+          );
+        } finally {
+          writeButton.disabled = false;
+        }
+      });
+    </script>
+  </body>
+</html>
