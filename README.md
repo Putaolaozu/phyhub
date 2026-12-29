@@ -4,7 +4,7 @@
 
 - `index.html`：页面结构与脚本引用
 - `style.css`：页面样式
-- `app.js`：界面交互、SMB 连接、文件上传/下载/预览/删除、公共索引管理
+- `app.js`：数据处理、界面交互、SMB 连接、文件上传/下载/预览/删除、公共索引管理
 - `curriculum.js`：六大教材模块、章节、小节，以及永久章节 ID 注册表
 - `README.md`：部署和维护说明
 
@@ -16,7 +16,11 @@
 
 ## 部署
 
-将以上四个代码文件（`index.html`、`style.css`、`app.js`、`curriculum.js`）放在同一个 GitHub 仓库根目录，启用 GitHub Pages（Deploy from a branch，选择 `main` 和 `/(root)`）。网页必须通过 HTTPS 打开；不要通过 `file://` 双击运行。
+将四个代码文件（`index.html`、`style.css`、`app.js`、`curriculum.js`）放在同一个 GitHub 仓库根目录，启用 GitHub Pages（Deploy from a branch，选择 `main` 和 `/(root)`）。所有动态 HTML 模板和 SVG 图标已经内嵌在 `index.html` 的隐藏模板容器中，不需要单独部署 `templates.html`。网页必须通过 HTTPS 打开；不要通过 `file://` 双击运行。
+
+## 界面模板维护
+
+动态界面结构和 SVG 图标统一放在 `index.html` 中的隐藏 `templateHost` 容器，以 `<template>` 标签组织；`app.js` 只负责克隆模板、填充数据和绑定交互。新增或修改动态卡片、章节目录、资源列表、弹窗预览时，请在 `index.html` 中修改对应的 `<template>`。登录引导页与工作台底部使用同一个 `tpl-site-footer` 模板，修改 footer 时只需修改这一处。模板直接随首页 HTML 加载，不再需要额外 fetch 请求。
 
 GitHub 仓库只存放前端代码。不要上传学校网盘中的文件、目录清单、账号或密码。GitHub Pages 网站默认可公开访问，网页代码中不要写入任何学校内网凭据。
 

@@ -4,6 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#3457d5" />
+    <link rel="icon" href="icons/favicon.ico" />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="32x32"
+      href="icons/favicon-32.png"
+    />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
     <title>高中物理教学资源共享工作台</title>
     <link rel="stylesheet" href="style.css" />
   </head>
@@ -34,7 +42,7 @@
                 <span class="step-number">02</span>
                 <div>
                   <b>选择科组共享目录</b
-                  ><small>选择网盘文件夹（例如“致远物理科组”）。</small>
+                  ><small>选择网盘文件夹（例如“致远物理科组”）</small>
                 </div>
               </div>
               <div class="welcome-step">
@@ -89,27 +97,6 @@
             </div>
           </section>
         </div>
-
-        <footer class="site-footer">
-          <p>
-            Made by
-            <a
-              href="https://github.com/Putaolaozu/seatconvertor"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="putaolaozu 的 GitHub 主页"
-            >
-              <img
-                src="icons/github.svg"
-                width="16"
-                height="16"
-                alt=""
-                aria-hidden="true"
-              />
-              putaolaozu
-            </a>
-          </p>
-        </footer>
       </div>
     </section>
     <div class="topbar">
@@ -256,6 +243,452 @@
     </div>
     <div class="toast" id="toast"></div>
 
+    <div id="templateHost" hidden>
+      <!-- PhyHub 动态界面模板：页面结构集中维护于此文件，app.js 只负责数据和交互。 -->
+
+      <template id="tpl-site-footer">
+        <footer class="site-footer">
+          <p>
+            Made by
+            <a
+              href="https://github.com/Putaolaozu/phyhub"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="putaolaozu 的 GitHub 主页"
+            >
+              <img
+                src="icons/github.svg"
+                width="16"
+                height="16"
+                alt=""
+                aria-hidden="true"
+              />
+              putaolaozu
+            </a>
+          </p>
+        </footer>
+      </template>
+
+      <!-- SVG 图标模板 -->
+      <template id="tpl-icon-courseware"
+        ><svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.9"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M4 3h11l5 5v13H4z" />
+          <path d="M15 3v5h5" />
+          <path d="M8 13h8M8 17h6" /></svg
+      ></template>
+      <template id="tpl-icon-video"
+        ><svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.9"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <rect x="3" y="5" width="18" height="14" rx="2" />
+          <path d="M10 9l5 3-5 3z" fill="currentColor" stroke="none" /></svg
+      ></template>
+      <template id="tpl-icon-animation"
+        ><svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.9"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+          <path d="M12 3a9 9 0 0 1 8 5" /></svg
+      ></template>
+      <template id="tpl-icon-homework"
+        ><svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.9"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M5 3h10l4 4v14H5z" />
+          <path d="M9 12h6M9 16h6" /></svg
+      ></template>
+      <template id="tpl-icon-mistakes"
+        ><svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.9"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M12 3L2 20h20L12 3z" />
+          <path d="M12 9v5M12 17h.01" /></svg
+      ></template>
+      <template id="tpl-icon-exam"
+        ><svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.9"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M6 3h9l4 4v14H6z" />
+          <path d="M15 3v4h4" />
+          <path d="M9 13l2 2 4-4" /></svg
+      ></template>
+      <template id="tpl-icon-weekly"
+        ><svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.9"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <rect x="3" y="5" width="18" height="16" rx="2" />
+          <path d="M8 3v4M16 3v4M3 10h18" />
+          <path d="M8 14h3M8 17h7" /></svg
+      ></template>
+      <template id="tpl-icon-holiday"
+        ><svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.9"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M4 5a2 2 0 0 1 2-2h5v18H6a2 2 0 0 0-2 2z" />
+          <path d="M20 5a2 2 0 0 0-2-2h-5v18h5a2 2 0 0 1 2 2z" /></svg
+      ></template>
+      <template id="tpl-icon-chevron"
+        ><svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.9"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M9 6l6 6-6 6" /></svg
+      ></template>
+      <template id="tpl-icon-upload"
+        ><svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.9"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M12 16V4m0 0L8 8m4-4l4 4M4 17v3h16v-3" /></svg
+      ></template>
+      <template id="tpl-icon-preview"
+        ><svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.9"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" />
+          <circle cx="12" cy="12" r="3" /></svg
+      ></template>
+      <template id="tpl-icon-download"
+        ><svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.9"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M12 4v12m0 0l-4-4m4 4l4-4M4 19h16" /></svg
+      ></template>
+      <template id="tpl-icon-delete"
+        ><svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.9"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg
+      ></template>
+
+      <!-- 工作台内容模板 -->
+      <template id="tpl-mod-card">
+        <button class="mod-card" type="button">
+          <div class="mname"><span class="mdot"></span></div>
+          <div class="mnum">
+            <span data-field="chapterCount"></span> 章 ·
+            <span data-field="sectionCount"></span> 节
+          </div>
+        </button>
+      </template>
+
+      <template id="tpl-toc-list"><div class="toc-list"></div></template>
+      <template id="tpl-chapter">
+        <div class="chapter">
+          <div class="ch-head">
+            <span class="ch-name" data-field="title"></span>
+            <span class="ch-count" data-field="count"></span>
+          </div>
+          <div class="sections"></div>
+        </div>
+      </template>
+      <template id="tpl-section-item">
+        <div class="sec-item">
+          <span class="sec-t" data-field="title"></span>
+          <span class="sec-badges"></span>
+        </div>
+      </template>
+      <template id="tpl-mini-badge"><span class="mini-badge"></span></template>
+      <template id="tpl-exam-entry">
+        <div class="exam-entry" id="examEntry">
+          <span class="ee-t">试卷合集</span>
+          <span data-field="count"></span>
+        </div>
+      </template>
+      <template id="tpl-search-item">
+        <div class="sr-item">
+          <div class="sr-path" data-field="path"></div>
+          <div class="sr-title" data-field="title"></div>
+        </div>
+      </template>
+      <template id="tpl-search-empty"
+        ><div class="sr-empty">没有匹配的章节，换个关键词试试</div></template
+      >
+
+      <template id="tpl-section-main">
+        <div class="crumb">
+          <span data-field="module"></span><span class="sep">›</span>
+          <span data-field="chapter"></span><span class="sep">›</span>
+          <b data-field="section"></b>
+        </div>
+        <div class="sec-header">
+          <div class="sec-title">
+            <span class="tag" data-field="moduleTag"></span>
+          </div>
+          <div class="progress-pill">
+            <svg class="ring" viewBox="0 0 40 40">
+              <circle
+                cx="20"
+                cy="20"
+                r="16"
+                fill="none"
+                stroke="#e9eef8"
+                stroke-width="4"
+              />
+              <circle
+                data-field="progressRing"
+                cx="20"
+                cy="20"
+                r="16"
+                fill="none"
+                stroke-width="4"
+                stroke-linecap="round"
+                transform="rotate(-90 20 20)"
+              />
+              <text
+                data-field="progressText"
+                x="20"
+                y="23.5"
+                text-anchor="middle"
+                font-size="10"
+                font-weight="700"
+              ></text>
+            </svg>
+            <div class="pt">
+              备课完善度<br /><span
+                data-field="progressSummary"
+                style="font-weight: 400; color: var(--ink-3)"
+              ></span>
+            </div>
+          </div>
+        </div>
+        <div class="section-label">
+          <span class="bar"></span>教学资源上传<span class="hint"
+            >点击或拖拽文件到对应区域，文件与公共分类索引保存到学校网盘</span
+          >
+        </div>
+        <div class="cards-grid" data-slot="cards"></div>
+        <div class="section-label">
+          <span class="bar"></span>教学记录<span class="hint"
+            >随写随存，用于备课复盘与学情沉淀</span
+          >
+        </div>
+        <div class="notes-grid">
+          <div class="note-card">
+            <div class="note-head">
+              <div class="nl">
+                <span class="ndot" style="background: #d97706"></span>学生易错点
+              </div>
+              <div class="save-state" id="saveState"></div>
+            </div>
+            <textarea
+              id="mistakesArea"
+              placeholder="记录本节学生常见错误、典型错因、易混淆概念，例如：&#10;• 混淆速度与加速度的方向关系……&#10;• 受力分析漏力 / 多力……"
+            ></textarea>
+            <div class="note-foot">
+              自动保存到本地 · 建议按班级或题型分条记录
+            </div>
+          </div>
+          <div class="note-card">
+            <div class="note-head">
+              <div class="nl">
+                <span class="ndot" style="background: #0e9f8e"></span>教学反思
+              </div>
+              <div class="save-state" id="saveState2"></div>
+            </div>
+            <textarea
+              id="reflectionArea"
+              placeholder="记录本节课堂效果与改进思路，例如：&#10;• 哪个环节学生理解困难，下节课如何调整……&#10;• 实验 / 例题的取舍与时间安排……"
+            ></textarea>
+            <div class="note-foot">自动保存到本地 · 可用于集体备课交流</div>
+          </div>
+        </div>
+      </template>
+
+      <template id="tpl-exam-main">
+        <div class="crumb">
+          <span>试卷合集</span><span class="sep">›</span
+          ><b>按模块 · 周测卷 / 大型考试卷 / 假期作业 分类归档</b>
+        </div>
+        <div class="sec-header">
+          <div class="sec-title">
+            试卷合集<span class="tag" style="--mc: #6366f1">集中管理</span>
+          </div>
+          <div class="progress-pill">
+            <svg class="ring" viewBox="0 0 40 40">
+              <circle
+                cx="20"
+                cy="20"
+                r="16"
+                fill="none"
+                stroke="#e9eef8"
+                stroke-width="4"
+              />
+              <circle
+                data-field="progressRing"
+                cx="20"
+                cy="20"
+                r="16"
+                fill="none"
+                stroke="#6366f1"
+                stroke-width="4"
+                stroke-linecap="round"
+                transform="rotate(-90 20 20)"
+              />
+              <text
+                data-field="progressText"
+                x="20"
+                y="23.5"
+                text-anchor="middle"
+                font-size="10"
+                font-weight="700"
+                fill="#6366f1"
+              ></text>
+            </svg>
+            <div class="pt">
+              试卷归档<br /><span
+                data-field="progressSummary"
+                style="font-weight: 400; color: var(--ink-3)"
+              ></span>
+            </div>
+          </div>
+        </div>
+      </template>
+      <template id="tpl-exam-group">
+        <div class="section-label">
+          <span class="bar" data-field="bar"></span
+          ><span class="hint">周测卷 · 大型考试卷 · 假期作业</span>
+        </div>
+        <div class="cards-grid" data-slot="cards"></div>
+      </template>
+      <template id="tpl-exam-other-group">
+        <div class="section-label">
+          <span class="bar" data-field="bar"></span>综合 / 高考真题<span
+            class="hint"
+            >跨册综合卷、模拟卷、高考真题</span
+          >
+        </div>
+        <div class="cards-grid" data-slot="cards"></div>
+      </template>
+
+      <template id="tpl-upload-card">
+        <div class="up-card">
+          <div class="up-head">
+            <div class="up-icon" data-field="icon"></div>
+            <div class="up-title" data-field="title"></div>
+            <div class="up-cnt" data-field="count"></div>
+          </div>
+          <div class="drop" data-field="drop">
+            <div class="d1" data-field="uploadTitle"></div>
+            <div class="d2" data-field="uploadHint"></div>
+          </div>
+          <ul class="file-list" data-slot="files"></ul>
+          <input type="file" data-field="input" multiple />
+        </div>
+      </template>
+      <template id="tpl-empty-file"
+        ><li class="empty-hint">暂无文件</li></template
+      >
+      <template id="tpl-file-row">
+        <li class="file-row">
+          <div class="fext" data-field="extension"></div>
+          <div class="finfo">
+            <div class="fname" data-field="name"></div>
+            <div class="fmeta" data-field="meta"></div>
+          </div>
+          <div class="fops">
+            <button
+              class="icon-btn"
+              type="button"
+              data-act="preview"
+              title="预览/打开"
+            ></button>
+            <button
+              class="icon-btn"
+              type="button"
+              data-act="download"
+              title="下载"
+            ></button>
+            <button
+              class="icon-btn del"
+              type="button"
+              data-act="delete"
+              title="删除"
+            ></button>
+          </div>
+        </li>
+      </template>
+      <template id="tpl-preview-fallback">
+        <div class="modal-fallback">
+          <div class="big" data-field="extension"></div>
+          <div
+            data-field="name"
+            style="font-weight: 700; font-size: 16px"
+          ></div>
+          <div
+            data-field="meta"
+            style="color: var(--ink-3); margin: 6px 0 18px"
+          ></div>
+          <a class="btn-top" data-field="download">下载文件查看</a>
+        </div>
+      </template>
+    </div>
     <script src="curriculum.js" defer></script>
     <script src="app.js" defer></script>
   </body>
