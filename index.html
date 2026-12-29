@@ -2,489 +2,159 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light" />
-    <title>物理科组公共索引测试</title>
-    <style>
-      :root {
-        font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
-        color: #1f2937;
-        background: #f3f5f8;
-      }
-      * {
-        box-sizing: border-box;
-      }
-      body {
-        margin: 0;
-        padding: 28px 16px 48px;
-      }
-      main {
-        max-width: 900px;
-        margin: 0 auto;
-      }
-      header,
-      section {
-        background: #fff;
-        border: 1px solid #e2e7ed;
-        border-radius: 14px;
-        padding: 22px;
-        margin-bottom: 16px;
-      }
-      h1 {
-        margin: 0 0 8px;
-        font-size: 25px;
-      }
-      h2 {
-        margin: 0 0 14px;
-        font-size: 18px;
-      }
-      p {
-        line-height: 1.65;
-      }
-      .muted {
-        color: #657386;
-        font-size: 13px;
-      }
-      .path {
-        margin: 12px 0;
-        padding: 11px 13px;
-        background: #f3f6f9;
-        border-radius: 8px;
-        font-family: Consolas, monospace;
-        overflow-wrap: anywhere;
-      }
-      .notice {
-        padding: 13px 15px;
-        background: #fff8e8;
-        border: 1px solid #f0dfb4;
-        border-radius: 9px;
-        line-height: 1.65;
-      }
-      .row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 10px;
-        align-items: center;
-      }
-      button {
-        border: 0;
-        border-radius: 8px;
-        padding: 11px 15px;
-        background: #1769aa;
-        color: #fff;
-        font-size: 14px;
-        cursor: pointer;
-      }
-      button.secondary {
-        background: #e9eef3;
-        color: #263442;
-      }
-      button:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-      }
-      label {
-        display: block;
-        margin: 12px 0 6px;
-        font-size: 13px;
-        font-weight: 600;
-      }
-      input,
-      select {
-        width: 100%;
-        max-width: 100%;
-        padding: 11px 12px;
-        border: 1px solid #cfd7e0;
-        border-radius: 8px;
-        font: inherit;
-        background: #fff;
-      }
-      .fields {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 14px;
-      }
-      #status {
-        margin-top: 14px;
-        padding: 12px 14px;
-        border-radius: 8px;
-        background: #f1f3f5;
-        color: #475569;
-        line-height: 1.6;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-      }
-      #status.ok {
-        background: #edf8f1;
-        color: #17633b;
-      }
-      #status.err {
-        background: #fff0ef;
-        color: #a12e27;
-      }
-      .table-wrap {
-        overflow-x: auto;
-      }
-      table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 14px;
-      }
-      th,
-      td {
-        text-align: left;
-        padding: 11px 9px;
-        border-bottom: 1px solid #e8edf2;
-        vertical-align: top;
-      }
-      th {
-        color: #657386;
-        font-size: 12px;
-        font-weight: 600;
-      }
-      td small {
-        color: #738092;
-        display: block;
-        margin-top: 4px;
-      }
-      .empty {
-        padding: 24px 12px;
-        text-align: center;
-        color: #7a8795;
-      }
-      .count {
-        color: #1769aa;
-        font-weight: 700;
-      }
-      @media (max-width: 640px) {
-        body {
-          padding: 14px 10px 30px;
-        }
-        header,
-        section {
-          padding: 17px;
-        }
-        .fields {
-          grid-template-columns: 1fr;
-          gap: 0;
-        }
-        h1 {
-          font-size: 21px;
-        }
-      }
-    </style>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#3457d5" />
+    <title>高中物理教学工作台 · 人教版</title>
+    <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <main>
-      <header>
-        <h1>物理科组公共索引测试</h1>
-        <p class="muted">
-          第三阶段：验证不同电脑能否向同一个 SMB
-          共享目录分别写入资源记录，并读取彼此写入的记录。
-        </p>
-        <div class="notice">
-          <strong>安全说明：</strong>本测试只在网盘中创建专用测试目录和若干 JSON
-          测试记录，不会修改、移动或删除现有教学资料。请不要在这里填写真实密码或敏感信息。
+    <div class="topbar">
+      <div class="logo">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+        >
+          <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+          <ellipse
+            cx="12"
+            cy="12"
+            rx="10"
+            ry="4.2"
+            transform="rotate(-30 12 12)"
+          />
+          <ellipse
+            cx="12"
+            cy="12"
+            rx="10"
+            ry="4.2"
+            transform="rotate(30 12 12)"
+          />
+          <ellipse
+            cx="12"
+            cy="12"
+            rx="10"
+            ry="4.2"
+            transform="rotate(90 12 12)"
+          />
+        </svg>
+      </div>
+      <div class="title">
+        <h1>高中物理教学工作台</h1>
+        <div class="sub">
+          人教版（2019/2024）· 六大模块 · 逐节资源与教学反思
         </div>
-        <div class="path">
-          Z盘根目录 / __网页读写测试__ / 公共索引测试 / resources /
+      </div>
+      <div class="spacer"></div>
+      <div class="search">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <circle cx="11" cy="11" r="7" />
+          <path d="M20 20l-3.5-3.5" />
+        </svg>
+        <input
+          id="searchInput"
+          type="text"
+          placeholder="搜索章节 / 节名…"
+          autocomplete="off"
+        />
+        <button class="clr" id="searchClr" title="清除">×</button>
+      </div>
+      <span class="connection-status" id="connectionStatus"
+        >正在检查上次网盘连接…</span
+      >
+      <button class="btn-top" id="btnConnect" title="连接或恢复学校网盘">
+        连接网盘
+      </button>
+      <button
+        class="btn-top"
+        id="btnRefresh"
+        title="重新读取共享资源索引"
+        disabled
+      >
+        刷新索引
+      </button>
+      <button
+        class="btn-top"
+        id="btnCheckIndex"
+        title="检查公共索引与实际文件是否一致，并修复可识别的问题"
+        disabled
+      >
+        检查索引
+      </button>
+      <button class="btn-top" id="btnExport" title="导出本机教学记录备份">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v3h16v-3" /></svg
+        >导出记录
+      </button>
+      <button class="btn-top" id="btnImport" title="从备份恢复">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M12 15V3m0 0L8 7m4-4l4 4M4 17v3h16v-3" /></svg
+        >导入记录
+      </button>
+    </div>
+
+    <div class="app">
+      <aside class="sidebar">
+        <div class="mod-grid" id="modGrid"></div>
+        <div class="toc-head">
+          <span id="tocHeadTitle">章节目录</span>
+          <button id="btnToggleAll">全部展开 / 收起</button>
         </div>
-        <div class="row">
-          <button id="connect">① 连接 Z 盘（读写）</button>
-          <button id="refresh" class="secondary" disabled>
-            ② 刷新公共索引
+        <div class="toc" id="toc"></div>
+        <div class="footer-stat" id="footerStat"></div>
+      </aside>
+      <main class="main" id="main"></main>
+    </div>
+
+    <div class="modal" id="modal">
+      <div class="modal-box">
+        <div class="modal-head">
+          <div class="mt" id="modalTitle"></div>
+          <button class="icon-btn" id="modalClose" title="关闭">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
           </button>
         </div>
-        <div id="status" role="status">
-          尚未连接。请先在当前电脑选择 Z 盘根目录。
+        <div class="modal-body" id="modalBody"></div>
+      </div>
+    </div>
+    <div class="confirm-mask" id="confirmMask">
+      <div class="confirm-box">
+        <div class="ct">
+          <span class="cdot"></span><span id="confirmTitle">确认操作</span>
         </div>
-      </header>
-
-      <section>
-        <h2>新增一条测试记录</h2>
-        <p class="muted">
-          在电脑 A 和电脑 B 上分别填写不同的测试标识并提交。每条记录会生成独立
-          UUID 文件，不会覆盖其他人的记录。
-        </p>
-        <div class="fields">
-          <div>
-            <label for="author">测试电脑标识</label>
-            <input
-              id="author"
-              maxlength="40"
-              placeholder="例如：电脑 A / 电脑 B"
-              value="电脑 A"
-            />
-          </div>
-          <div>
-            <label for="category">测试分类</label>
-            <select id="category">
-              <option>测试分类 A</option>
-              <option>测试分类 B</option>
-              <option>教学课件</option>
-              <option>试题与试卷</option>
-              <option>实验与仿真</option>
-            </select>
-          </div>
+        <div class="cm" id="confirmMsg"></div>
+        <div class="cbtns">
+          <button class="cbtn" id="confirmNo">取消</button>
+          <button class="cbtn primary" id="confirmYes">确定</button>
         </div>
-        <label for="title">资源名称</label>
-        <input
-          id="title"
-          maxlength="100"
-          placeholder="例如：电脑 A 新增的索引测试记录"
-          value="电脑 A 新增的索引测试记录"
-        />
-        <div class="row" style="margin-top: 16px">
-          <button id="add" disabled>③ 写入一条公共记录</button>
-        </div>
-      </section>
+      </div>
+    </div>
+    <div class="toast" id="toast"></div>
 
-      <section>
-        <div
-          class="row"
-          style="justify-content: space-between; margin-bottom: 12px"
-        >
-          <h2 style="margin: 0">共享目录中的记录</h2>
-          <span class="count" id="count">0 条</span>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>资源名称</th>
-                <th>分类</th>
-                <th>写入者</th>
-                <th>写入时间</th>
-                <th>记录 ID</th>
-              </tr>
-            </thead>
-            <tbody id="records">
-              <tr>
-                <td colspan="5" class="empty">连接网盘并刷新后显示记录。</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-      <p class="muted">
-        测试提示：电脑 A 写入后，电脑 B
-        连接同一个共享目录并点击“刷新公共索引”，应看到电脑 A 的记录。随后电脑 B
-        再写入一条，电脑 A 刷新后应看到两条记录。最终以资源管理器中实际生成的
-        JSON 文件为准。
-      </p>
-    </main>
-    <script>
-      (() => {
-        "use strict";
-        const connectButton = document.getElementById("connect");
-        const refreshButton = document.getElementById("refresh");
-        const addButton = document.getElementById("add");
-        const statusBox = document.getElementById("status");
-        const recordsBody = document.getElementById("records");
-        const countBox = document.getElementById("count");
-        let rootHandle = null;
-        let recordsHandle = null;
-
-        function setStatus(message, type = "") {
-          statusBox.textContent = message;
-          statusBox.className = type;
-        }
-
-        function makeId() {
-          if (crypto.randomUUID) return crypto.randomUUID();
-          const bytes = new Uint8Array(16);
-          crypto.getRandomValues(bytes);
-          return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(
-            "",
-          );
-        }
-
-        async function ensurePermission(handle) {
-          let permission = await handle.queryPermission({ mode: "readwrite" });
-          if (permission !== "granted")
-            permission = await handle.requestPermission({ mode: "readwrite" });
-          if (permission !== "granted")
-            throw new Error("浏览器没有授予该目录读写权限。");
-        }
-
-        async function getRecordsDirectory(root, create) {
-          const testDir = await root.getDirectoryHandle("__网页读写测试__", {
-            create,
-          });
-          const sharedDir = await testDir.getDirectoryHandle("公共索引测试", {
-            create,
-          });
-          return await sharedDir.getDirectoryHandle("resources", { create });
-        }
-
-        async function refreshRecords() {
-          if (!recordsHandle) throw new Error("请先连接网盘。");
-          await ensurePermission(rootHandle);
-          const items = [];
-          for await (const [name, handle] of recordsHandle.entries()) {
-            if (handle.kind !== "file" || !name.toLowerCase().endsWith(".json"))
-              continue;
-            try {
-              const file = await handle.getFile();
-              const data = JSON.parse(await file.text());
-              if (data && data.schema === "physics-group-resource-test-v1") {
-                items.push({ ...data, fileName: name });
-              }
-            } catch (error) {
-              items.push({
-                title: "无法解析的 JSON 记录",
-                category: "读取错误",
-                author: "—",
-                createdAt: "",
-                id: name,
-                fileName: name,
-                error: error.message,
-              });
-            }
-          }
-          items.sort((a, b) =>
-            String(b.createdAt).localeCompare(String(a.createdAt)),
-          );
-          renderRecords(items);
-          return items.length;
-        }
-
-        function renderRecords(items) {
-          recordsBody.replaceChildren();
-          countBox.textContent = `${items.length} 条`;
-          if (!items.length) {
-            const tr = document.createElement("tr");
-            const td = document.createElement("td");
-            td.colSpan = 5;
-            td.className = "empty";
-            td.textContent = "暂时没有记录。可以先新增一条测试记录。";
-            tr.append(td);
-            recordsBody.append(tr);
-            return;
-          }
-          for (const item of items) {
-            const tr = document.createElement("tr");
-            const values = [
-              item.title || "（无标题）",
-              item.category || "—",
-              item.author || "—",
-              item.createdAt ? new Date(item.createdAt).toLocaleString() : "—",
-              item.id || item.fileName || "—",
-            ];
-            values.forEach((value, index) => {
-              const td = document.createElement("td");
-              td.textContent = value;
-              if (index === 4) td.style.fontFamily = "Consolas, monospace";
-              tr.append(td);
-            });
-            recordsBody.append(tr);
-          }
-        }
-
-        connectButton.addEventListener("click", async () => {
-          rootHandle = null;
-          recordsHandle = null;
-          refreshButton.disabled = true;
-          addButton.disabled = true;
-          if (!("showDirectoryPicker" in window)) {
-            setStatus(
-              "当前浏览器不支持目录选择 API。请使用最新版 Chrome 或 Edge。",
-              "err",
-            );
-            return;
-          }
-          try {
-            setStatus("请在系统窗口中选择 Z 盘根目录……");
-            const selected = await window.showDirectoryPicker({
-              id: "physics-group-shared-index-test",
-              mode: "readwrite",
-            });
-            await ensurePermission(selected);
-            rootHandle = selected;
-            recordsHandle = await getRecordsDirectory(rootHandle, true);
-            refreshButton.disabled = false;
-            addButton.disabled = false;
-            setStatus(
-              `连接成功：${rootHandle.name}\n公共索引目录已准备好。\n路径：__网页读写测试__/公共索引测试/resources/`,
-              "ok",
-            );
-            const count = await refreshRecords();
-            setStatus(
-              `连接成功：${rootHandle.name}\n已读取 ${count} 条公共测试记录。\n现在可以新增记录，或让另一台电脑连接同一个共享目录进行交叉验证。`,
-              "ok",
-            );
-          } catch (error) {
-            if (error?.name === "AbortError") setStatus("你取消了目录选择。");
-            else
-              setStatus(
-                `连接失败。\n错误类型：${error?.name || "UnknownError"}\n错误信息：${error?.message || String(error)}`,
-                "err",
-              );
-          }
-        });
-
-        refreshButton.addEventListener("click", async () => {
-          refreshButton.disabled = true;
-          try {
-            const count = await refreshRecords();
-            setStatus(
-              `刷新完成：当前公共索引中有 ${count} 条有效测试记录。`,
-              "ok",
-            );
-          } catch (error) {
-            setStatus(
-              `刷新失败。\n错误类型：${error?.name || "UnknownError"}\n错误信息：${error?.message || String(error)}`,
-              "err",
-            );
-          } finally {
-            refreshButton.disabled = false;
-          }
-        });
-
-        addButton.addEventListener("click", async () => {
-          addButton.disabled = true;
-          try {
-            await ensurePermission(rootHandle);
-            const title = document.getElementById("title").value.trim();
-            const author = document.getElementById("author").value.trim();
-            const category = document.getElementById("category").value;
-            if (!title || !author)
-              throw new Error("资源名称和测试电脑标识都不能为空。");
-            const id = makeId();
-            const payload = {
-              schema: "physics-group-resource-test-v1",
-              id,
-              title,
-              category,
-              author,
-              createdAt: new Date().toISOString(),
-            };
-            const fileName = `${id}.json`;
-            const fileHandle = await recordsHandle.getFileHandle(fileName, {
-              create: true,
-            });
-            const writable = await fileHandle.createWritable();
-            await writable.write(JSON.stringify(payload, null, 2));
-            await writable.close();
-            const written = await fileHandle.getFile();
-            const verified = JSON.parse(await written.text());
-            if (verified.id !== id || verified.title !== title)
-              throw new Error("文件写入后的回读校验失败。");
-            const count = await refreshRecords();
-            setStatus(
-              `公共记录写入并回读成功！\n文件：${fileName}\n当前已读取 ${count} 条记录。\n请在另一台电脑打开同一网页、连接同一个共享目录，再点击“刷新公共索引”。`,
-              "ok",
-            );
-          } catch (error) {
-            setStatus(
-              `新增记录失败。\n错误类型：${error?.name || "UnknownError"}\n错误信息：${error?.message || String(error)}`,
-              "err",
-            );
-          } finally {
-            addButton.disabled = false;
-          }
-        });
-      })();
-    </script>
+    <script src="curriculum.js" defer></script>
+    <script src="app.js" defer></script>
   </body>
 </html>

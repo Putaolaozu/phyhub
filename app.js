@@ -1,0 +1,1316 @@
+/* 永久章节 ID：由 curriculum.js 中的 SECTION_ID_MAP 管理，不依赖章节排序。 */
+function sectionKey(mId, chapterTitle, sectionTitle) {
+  return [mId, chapterTitle, sectionTitle].join("|");
+}
+function secId(mId, cIdx, sIdx) {
+  const m = CURRICULUM.find((item) => item.id === mId);
+  const chapter = m?.chapters?.[cIdx];
+  const sectionTitle = chapter?.sections?.[sIdx];
+  if (!m || !chapter || sectionTitle == null) return `${mId}-unknown-${cIdx}-${sIdx}`;
+  const key = sectionKey(mId, chapter.title, sectionTitle);
+  return SECTION_ID_MAP[key] || `${mId}-s-${fallbackStableHash(key)}`;
+}
+function fallbackStableHash(value) {
+  // FNV-1a；SECTION_ID_MAP 是正式 ID 来源，此哈希仅用于新添但尚未登记的章节。
+  let hash = 2166136261;
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+const ALL_SECTIONS = [];
+CURRICULUM.forEach((m) => {
+  m.chapters.forEach((c, ci) => {
+    c.sections.forEach((s, si) => {
+      ALL_SECTIONS.push({
+        id: secId(m.id, ci, si),
+        legacyId: `${m.id}-c${ci}-s${si}`,
+        mId: m.id,
+        mName: m.name,
+        color: m.color,
+        cIdx: ci,
+        cTitle: c.title,
+        sIdx: si,
+        title: s,
+      });
+    });
+  });
+});
+const SEC_MAP = Object.fromEntries(ALL_SECTIONS.map((s) => [s.id, s]));
+const LEGACY_TO_STABLE_ID = Object.fromEntries(
+  ALL_SECTIONS.map((s) => [s.legacyId, s.id]),
+);
+const STABLE_TO_LEGACY_ID = Object.fromEntries(
+  ALL_SECTIONS.map((s) => [s.id, s.legacyId]),
+);
+function normalizeSectionId(id) {
+  return LEGACY_TO_STABLE_ID[id] || id;
+}
+
+/* ==================== 上传类别 ==================== */
+const CATS = [
+  {
+    key: "courseware",
+    label: "课件",
+    color: "#3457d5",
+    accept: ".ppt,.pptx,.pdf,.key,.odp,.doc,.docx",
+    hint: "PPT / PDF 课件",
+    icon: '<path d="M4 3h11l5 5v13H4z"/><path d="M15 3v5h5"/><path d="M8 13h8M8 17h6"/>',
+  },
+  {
+    key: "video",
+    label: "视频",
+    color: "#db2777",
+    accept: "video/*,.mp4,.mkv,.avi,.mov,.webm",
+    hint: "课堂实录 / 微课视频",
+    icon: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z" fill="currentColor" stroke="none"/>',
+  },
+  {
+    key: "animation",
+    label: "动画",
+    color: "#0891b2",
+    accept: ".gif,.swf,.html,.mp4,.webm,.svg",
+    hint: "仿真 / 交互动画",
+    icon: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/><path d="M12 3a9 9 0 0 1 8 5"/>',
+  },
+  {
+    key: "homework",
+    label: "作业",
+    color: "#0e9f8e",
+    accept: ".pdf,.doc,.docx,.png,.jpg,.jpeg,.zip,.rar",
+    hint: "作业文件 / 练习卷",
+    icon: '<path d="M5 3h10l4 4v14H5z"/><path d="M9 12h6M9 16h6"/>',
+  },
+  {
+    key: "mistakes",
+    label: "易错题",
+    color: "#d97706",
+    accept: ".pdf,.doc,.docx,.png,.jpg,.jpeg,.zip,.rar",
+    hint: "易错题集 / 错题图片",
+    icon: '<path d="M12 3L2 20h20L12 3z"/><path d="M12 9v5M12 17h.01"/>',
+  },
+];
+
+/* ==================== 试卷合集（独立于章节目录，按模块 → 试卷类型集中管理） ==================== */
+const EXAM_COLLECTION_ID = "__exam_collection__";
+const EXAM_ICON =
+  '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 13l2 2 4-4"/>';
+const EXAM_SUBCATS = [
+  {
+    key: "weekly",
+    label: "周测卷",
+    icon: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M8 14h3M8 17h7"/>',
+  },
+  {
+    key: "big",
+    label: "大型考试卷",
+    icon: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 13l2 2 4-4"/>',
+  },
+  {
+    key: "holiday",
+    label: "假期作业",
+    icon: '<path d="M4 5a2 2 0 0 1 2-2h5v18H6a2 2 0 0 0-2 2z"/><path d="M20 5a2 2 0 0 0-2-2h-5v18h5a2 2 0 0 1 2 2z"/>',
+  },
+];
+const EXAM_MODULES = [
+  { id: "bx1", label: "必修一", color: "#3457d5" },
+  { id: "bx2", label: "必修二", color: "#0e9f8e" },
+  { id: "bx3", label: "必修三", color: "#d97706" },
+  { id: "xb1", label: "选择性必修1", color: "#7c3aed" },
+  { id: "xb2", label: "选择性必修2", color: "#db2777" },
+  { id: "xb3", label: "选择性必修3", color: "#0891b2" },
+];
+const EXAM_OTHER = {
+  key: "exam_other",
+  label: "综合 / 高考真题",
+  color: "#6366f1",
+};
+const EXAM_CATS = [];
+EXAM_MODULES.forEach((m) =>
+  EXAM_SUBCATS.forEach((sc) => {
+    EXAM_CATS.push({
+      key: `exam_${m.id}_${sc.key}`,
+      label: sc.label,
+      color: m.color,
+      accept: ".pdf,.doc,.docx,.png,.jpg,.jpeg,.zip,.rar",
+      hint: "点击或拖拽上传",
+      icon: sc.icon,
+    });
+  }),
+);
+EXAM_CATS.push({
+  ...EXAM_OTHER,
+  accept: ".pdf,.doc,.docx,.png,.jpg,.jpeg,.zip,.rar",
+  hint: "跨册综合卷 / 高考真题",
+  icon: EXAM_ICON,
+});
+
+/* ==================== SMB 公共资源存储 + IndexedDB 授权句柄 ====================
+   真实文件与公共索引均保存在学校 SMB 共享目录；IndexedDB 仅保存目录句柄。
+   教学反思仍按原模板保存在当前浏览器 localStorage（个人数据）。
+*/
+const HANDLE_DB = "PhysicsWorkbenchConnectionDB";
+const HANDLE_STORE = "settings";
+const HANDLE_KEY = "smbRootDirectory";
+const PLATFORM_DIR = "_物理科组平台";
+const RESOURCE_DIR = "resources";
+const FILE_DIR = "files";
+let connectionDb = null;
+let rootHandle = null;
+let connectionState = "none"; // none | needs-permission | needs-reselect | connecting | connected
+let fileMeta = [];
+const TXT_PREFIX = "phywb_txt_";
+
+function openConnectionDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(HANDLE_DB, 1);
+    req.onupgradeneeded = () => {
+      const d = req.result;
+      if (!d.objectStoreNames.contains(HANDLE_STORE))
+        d.createObjectStore(HANDLE_STORE, { keyPath: "key" });
+    };
+    req.onsuccess = () => {
+      connectionDb = req.result;
+      resolve(connectionDb);
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+function saveDirectoryHandle(handle) {
+  return new Promise((resolve, reject) => {
+    const tx = connectionDb.transaction(HANDLE_STORE, "readwrite");
+    tx.objectStore(HANDLE_STORE).put({ key: HANDLE_KEY, handle });
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+}
+function loadDirectoryHandle() {
+  return new Promise((resolve, reject) => {
+    const req = connectionDb
+      .transaction(HANDLE_STORE, "readonly")
+      .objectStore(HANDLE_STORE)
+      .get(HANDLE_KEY);
+    req.onsuccess = () => resolve(req.result?.handle || null);
+    req.onerror = () => reject(req.error);
+  });
+}
+function getText(sid) {
+  try {
+    let raw = localStorage.getItem(TXT_PREFIX + sid);
+    // 兼容旧版按章节位置生成的本机教学记录 ID，首次读取时迁移到永久 ID。
+    if (!raw && STABLE_TO_LEGACY_ID[sid]) {
+      const legacyKey = TXT_PREFIX + STABLE_TO_LEGACY_ID[sid];
+      raw = localStorage.getItem(legacyKey);
+      if (raw) {
+        localStorage.setItem(TXT_PREFIX + sid, raw);
+        localStorage.removeItem(legacyKey);
+      }
+    }
+    return JSON.parse(raw || "{}");
+  } catch (e) {
+    console.warn("读取教学记录失败", sid, e);
+    return {};
+  }
+}
+function setText(sid, obj) {
+  localStorage.setItem(
+    TXT_PREFIX + sid,
+    JSON.stringify({ ...obj, updatedAt: Date.now() }),
+  );
+}
+function filesOf(sid, cat) {
+  return fileMeta
+    .filter((f) => f.sectionId === sid && f.cat === cat)
+    .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+}
+function fileCountOf(sid) {
+  return fileMeta.filter((f) => f.sectionId === sid).length;
+}
+function hasNoteOf(sid) {
+  const t = getText(sid);
+  return !!(
+    (t.mistakes && t.mistakes.trim()) ||
+    (t.reflection && t.reflection.trim())
+  );
+}
+function examFileCount() {
+  return fileMeta.filter((f) => f.sectionId === EXAM_COLLECTION_ID).length;
+}
+
+function updateConnectionUI(message, connected = connectionState === "connected") {
+  const status = $("connectionStatus"),
+    btn = $("btnConnect"),
+    refresh = $("btnRefresh"),
+    check = $("btnCheckIndex");
+  if (status) status.textContent = message;
+  if (btn) {
+    if (connected || connectionState === "connected") {
+      btn.textContent = "更换网盘";
+      btn.title = "选择另一个学校共享目录";
+    } else if (connectionState === "needs-reselect") {
+      btn.textContent = "重新选择网盘";
+      btn.title = "上次目录无法访问，请重新选择共享目录";
+    } else if (rootHandle) {
+      btn.textContent = "恢复连接";
+      btn.title = "恢复上次选择的学校共享目录授权";
+    } else {
+      btn.textContent = "连接网盘";
+      btn.title = "选择学校共享目录";
+    }
+  }
+  if (refresh) refresh.disabled = !(connected || connectionState === "connected");
+  if (check) check.disabled = !(connected || connectionState === "connected");
+}
+async function permissionState(handle) {
+  try {
+    return await handle.queryPermission({ mode: "readwrite" });
+  } catch (e) {
+    return "prompt";
+  }
+}
+async function requestWritePermission(handle) {
+  // 必须从点击等用户手势触发；不在页面启动时主动弹出系统授权窗口。
+  try {
+    const state = await handle.requestPermission({ mode: "readwrite" });
+    return state === "granted";
+  } catch (e) {
+    console.warn("申请目录读写权限失败", e);
+    return false;
+  }
+}
+async function ensureConnectedForWrite() {
+  if (!rootHandle || connectionState !== "connected")
+    throw new Error("请先连接学校网盘");
+  if (!(await requestWritePermission(rootHandle))) {
+    connectionState = "needs-permission";
+    updateConnectionUI("网盘授权已失效，请点击“恢复连接”", false);
+    throw new Error("网盘读写权限未获批准，请重新授权");
+  }
+}
+async function chooseShareDirectory() {
+  if (!window.showDirectoryPicker)
+    throw new Error("当前浏览器不支持文件夹访问，请使用最新版 Chrome 或 Edge");
+
+  const previousHandle = rootHandle;
+  const previousState = connectionState;
+  const handle = await window.showDirectoryPicker({
+    id: "physics-workbench-share",
+    mode: "readwrite",
+  });
+  if (!(await requestWritePermission(handle))) {
+    rootHandle = previousHandle;
+    connectionState = previousState;
+    updateConnectionUI(previousState === "connected" ? "仍连接原网盘：" + previousHandle.name : "未获得网盘读写权限", previousState === "connected");
+    toast("未获得网盘读写权限，请重新选择并允许访问");
+    return;
+  }
+
+  rootHandle = handle;
+  connectionState = "connecting";
+  updateConnectionUI("正在初始化共享目录…", false);
+  try {
+    await initialiseShare();
+    await saveDirectoryHandle(handle);
+    connectionState = "connected";
+    updateConnectionUI("已连接：" + handle.name, true);
+    toast("网盘连接成功，已记住本次目录");
+  } catch (e) {
+    rootHandle = previousHandle;
+    connectionState = previousState;
+    updateConnectionUI(previousState === "connected" ? "仍连接原网盘：" + previousHandle.name : "初始化失败，请检查目录权限或重新选择", previousState === "connected");
+    throw e;
+  }
+}
+async function connectShare() {
+  try {
+    // 已连接状态下，按钮明确执行“更换网盘”；失败/失效状态下允许重新选择。
+    if (!rootHandle || connectionState === "connected" || connectionState === "needs-reselect") {
+      await chooseShareDirectory();
+      return;
+    }
+
+    if (rootHandle) {
+      const ok = await requestWritePermission(rootHandle);
+      if (!ok) {
+        connectionState = "needs-reselect";
+        updateConnectionUI("上次网盘授权未恢复，可重新选择网盘", false);
+        toast("恢复授权失败。再次点击“重新选择网盘”可更换目录");
+        return;
+      }
+      try {
+        await initialiseShare();
+        connectionState = "connected";
+        updateConnectionUI("已连接：" + rootHandle.name, true);
+        toast("已恢复上次网盘连接");
+      } catch (e) {
+        console.error("恢复上次网盘失败", e);
+        connectionState = "needs-reselect";
+        updateConnectionUI("上次目录无法访问，请重新选择网盘", false);
+        toast("上次网盘无法访问，请再次点击按钮重新选择目录");
+      }
+    }
+  } catch (e) {
+    if (e.name === "AbortError") return;
+    console.error(e);
+    toast("连接失败：" + (e.message || e));
+    if (rootHandle && connectionState !== "connected") connectionState = "needs-reselect";
+    updateConnectionUI("连接失败，请重试", false);
+  }
+}
+async function tryRestoreShare() {
+  try {
+    const handle = await loadDirectoryHandle();
+    if (!handle) {
+      rootHandle = null;
+      connectionState = "none";
+      updateConnectionUI("尚未连接网盘", false);
+      return;
+    }
+    rootHandle = handle;
+    const state = await permissionState(handle);
+    if (state === "granted") {
+      try {
+        await initialiseShare();
+        connectionState = "connected";
+        updateConnectionUI("已自动连接：" + handle.name, true);
+      } catch (e) {
+        console.warn("上次目录句柄已保存，但共享目录当前不可用", e);
+        connectionState = "needs-reselect";
+        updateConnectionUI("上次目录无法访问，请重新选择网盘", false);
+      }
+    } else {
+      connectionState = "needs-permission";
+      updateConnectionUI("上次网盘已记住，点击恢复授权", false);
+    }
+  } catch (e) {
+    console.warn("恢复网盘连接失败", e);
+    connectionState = rootHandle ? "needs-reselect" : "none";
+    updateConnectionUI("需要重新连接网盘", false);
+  }
+}
+async function ensureDir(parent, parts) {
+  let current = parent;
+  for (const part of parts)
+    current = await current.getDirectoryHandle(part, { create: true });
+  return current;
+}
+async function getDirByPath(parts, create = false) {
+  let current = rootHandle;
+  for (const part of parts)
+    current = await current.getDirectoryHandle(part, { create });
+  return current;
+}
+async function writeTextFile(dirHandle, name, text) {
+  const fh = await dirHandle.getFileHandle(name, { create: true });
+  const writable = await fh.createWritable();
+  try {
+    await writable.write(text);
+    await writable.close();
+  } catch (err) {
+    try { await writable.abort(); } catch (_) { /* 流可能已关闭 */ }
+    throw err;
+  }
+}
+async function initialiseShare() {
+  await ensureDir(rootHandle, [PLATFORM_DIR, RESOURCE_DIR]);
+  await ensureDir(rootHandle, [PLATFORM_DIR, FILE_DIR]);
+  await refreshPublicIndex(false);
+}
+async function refreshPublicIndex(showToast = true) {
+  if (!rootHandle) throw new Error("尚未连接网盘");
+  const dir = await getDirByPath([PLATFORM_DIR, RESOURCE_DIR], true);
+  const records = [];
+  for await (const entry of dir.values()) {
+    if (entry.kind !== "file" || !entry.name.toLowerCase().endsWith(".json"))
+      continue;
+    try {
+      const file = await entry.getFile();
+      const data = JSON.parse(await file.text());
+      if (
+        data &&
+        data.id &&
+        data.sectionId &&
+        data.cat &&
+        data.name &&
+        Array.isArray(data.relativePath)
+      )
+        // 兼容旧版按章节顺序生成的 ID：只在内存中归一化，不改动原文件路径。
+        records.push({ ...data, sectionId: normalizeSectionId(data.sectionId) });
+    } catch (err) {
+      console.warn("跳过无法读取的索引文件：" + entry.name, err);
+    }
+  }
+  fileMeta = records;
+  renderAll();
+  if (showToast) toast("公共索引已刷新：" + records.length + " 个资源");
+  return records.length;
+}
+function safeFileName(name) {
+  const cleaned = String(name)
+    .replace(/[\\/:*?"<>|]/g, "_")
+    .replace(/[. ]+$/, "")
+    .trim();
+  return (cleaned || "未命名文件").slice(0, 150);
+}
+function makeId() {
+  return crypto.randomUUID
+    ? crypto.randomUUID()
+    : Date.now().toString(36) + "_" + Math.random().toString(36).slice(2);
+}
+async function resolveFileHandle(record) {
+  if (!rootHandle) throw new Error("请先连接学校网盘");
+  if (!Array.isArray(record.relativePath) || record.relativePath.length < 2)
+    throw new Error("资源路径信息不完整");
+  const dirs = record.relativePath.slice(0, -1);
+  const dir = await getDirByPath(dirs, false);
+  return dir.getFileHandle(record.relativePath.at(-1));
+}
+
+function pathKey(parts) {
+  return JSON.stringify(parts.map((part) => String(part)));
+}
+async function collectFilesRecursive(dirHandle, prefix = [], output = []) {
+  for await (const entry of dirHandle.values()) {
+    if (entry.kind === "directory") {
+      await collectFilesRecursive(entry, [...prefix, entry.name], output);
+    } else if (entry.kind === "file") {
+      output.push({ relativePath: [...prefix, entry.name], handle: entry });
+    }
+  }
+  return output;
+}
+function inferRecordFromPath(relativePath, file) {
+  // 当前平台上传结构固定为：files/<sectionId>/<category>/<uuid>__<原文件名>
+  if (relativePath.length !== 3) return null;
+  const [storedSectionId, cat, storedName] = relativePath;
+  const sectionId = normalizeSectionId(storedSectionId);
+  const validSection = sectionId === EXAM_COLLECTION_ID || !!SEC_MAP[sectionId];
+  const validCategory = CATS.some((item) => item.key === cat) || EXAM_CATS.some((item) => item.key === cat);
+  if (!validSection || !validCategory) return null;
+
+  const separator = storedName.indexOf("__");
+  const storedId = separator > 0 ? storedName.slice(0, separator) : makeId();
+  const originalName = separator > 0 ? storedName.slice(separator + 2) : storedName;
+  return {
+    id: storedId,
+    key: storedId,
+    sectionId,
+    cat,
+    name: originalName || storedName,
+    size: file.size,
+    type: file.type || "application/octet-stream",
+    addedAt: file.lastModified || Date.now(),
+    relativePath: [PLATFORM_DIR, FILE_DIR, ...relativePath],
+  };
+}
+async function checkAndRepairIndex() {
+  if (!rootHandle || connectionState !== "connected") {
+    toast("请先连接或恢复网盘");
+    return;
+  }
+  try {
+    await ensureConnectedForWrite();
+    await refreshPublicIndex(false);
+    const filesRoot = await getDirByPath([PLATFORM_DIR, FILE_DIR], false);
+    const actualFiles = await collectFilesRecursive(filesRoot);
+    const actualPathSet = new Set(actualFiles.map((f) => pathKey(f.relativePath)));
+    const indexedPathSet = new Set(
+      fileMeta
+        .filter((record) => Array.isArray(record.relativePath) && record.relativePath.length >= 3)
+        .map((record) => pathKey(record.relativePath.slice(2))),
+    );
+    const missingRecords = fileMeta.filter(
+      (record) => !Array.isArray(record.relativePath) || !actualPathSet.has(pathKey(record.relativePath.slice(2))),
+    );
+    const unindexedFiles = actualFiles.filter((file) => !indexedPathSet.has(pathKey(file.relativePath)));
+    const recoverable = [];
+    const unsupported = [];
+
+    for (const item of unindexedFiles) {
+      try {
+        const file = await item.handle.getFile();
+        const record = inferRecordFromPath(item.relativePath, file);
+        if (record && !fileMeta.some((existing) => existing.id === record.id)) {
+          recoverable.push(record);
+        } else {
+          unsupported.push(item.relativePath.join("/"));
+        }
+      } catch (e) {
+        unsupported.push(item.relativePath.join("/") + "（无法读取）");
+      }
+    }
+
+    if (!missingRecords.length && !recoverable.length && !unsupported.length) {
+      toast(`索引检查完成：${fileMeta.length} 条记录全部正常`);
+      return;
+    }
+
+    const summary = [
+      `已登记但实际文件不存在：${missingRecords.length} 条`,
+      `实际文件存在但缺少索引：${unindexedFiles.length} 个（其中可自动补建 ${recoverable.length} 个）`,
+      `无法自动识别的文件：${unsupported.length} 个`,
+      "确认修复后，将删除指向不存在文件的索引，并为可识别文件补建索引；不会删除任何实际教学文件。",
+    ].join("\n");
+    const ok = await askConfirm("公共索引检查结果", "修复索引", summary, false);
+    if (!ok) {
+      toast("已取消索引修复，没有修改网盘内容");
+      return;
+    }
+
+    const indexDir = await getDirByPath([PLATFORM_DIR, RESOURCE_DIR], true);
+    let repaired = 0;
+    let failed = 0;
+    for (const record of recoverable) {
+      try {
+        await writeTextFile(indexDir, `${record.id}.json`, JSON.stringify(record, null, 2));
+        repaired++;
+      } catch (e) {
+        failed++;
+        console.error("补建索引失败", record, e);
+      }
+    }
+    for (const record of missingRecords) {
+      try {
+        await indexDir.removeEntry(`${record.id || record.key}.json`);
+        repaired++;
+      } catch (e) {
+        failed++;
+        console.error("清理失效索引失败", record, e);
+      }
+    }
+    await refreshPublicIndex(false);
+    renderAll();
+    toast(`索引修复完成：处理 ${repaired} 项，失败 ${failed} 项；另有 ${unsupported.length} 项需人工检查`);
+    if (unsupported.length) console.warn("无法自动识别的无索引文件：", unsupported);
+  } catch (e) {
+    console.error("索引检查失败", e);
+    toast("索引检查失败：" + (e.message || e));
+  }
+}
+
+/* ==================== 全局状态 ==================== */
+let curModId = "bx1";
+let curSecId = secId("bx1", 0, 0);
+let openChapters = new Set(); // 已展开的章 key："mId:ci"
+let searchQ = "";
+function expandAllCurrentModule() {
+  CURRICULUM.find((m) => m.id === curModId).chapters.forEach((_, ci) =>
+    openChapters.add(curModId + ":" + ci),
+  );
+}
+
+/* ==================== 工具 ==================== */
+const $ = (id) => document.getElementById(id);
+function esc(s) {
+  return String(s).replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+}
+function fmtSize(n) {
+  if (n < 1024) return n + " B";
+  if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
+  return (n / 1048576).toFixed(1) + " MB";
+}
+function fmtTime(ts) {
+  if (!ts) return "";
+  const d = new Date(ts);
+  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+function extOf(name) {
+  const i = name.lastIndexOf(".");
+  return i < 0
+    ? "FILE"
+    : name
+        .slice(i + 1)
+        .toUpperCase()
+        .slice(0, 4);
+}
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(t._t);
+  t._t = setTimeout(() => t.classList.remove("show"), 2200);
+}
+function svg(path, cls = "") {
+  return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
+}
+function askConfirm(title, yesText, msg, danger) {
+  return new Promise((res) => {
+    $("confirmTitle").textContent = title;
+    $("confirmMsg").textContent = msg;
+    const yes = $("confirmYes");
+    yes.textContent = yesText || "确定";
+    yes.className = "cbtn " + (danger ? "danger" : "primary");
+    $("confirmMask").classList.add("show");
+    const done = (v) => {
+      $("confirmMask").classList.remove("show");
+      yes.onclick = null;
+      $("confirmNo").onclick = null;
+      $("confirmMask").onclick = null;
+      res(v);
+    };
+    yes.onclick = () => done(true);
+    $("confirmNo").onclick = () => done(false);
+    $("confirmMask").onclick = (e) => {
+      if (e.target === $("confirmMask")) done(false);
+    };
+  });
+}
+
+/* ==================== 渲染：模块卡片 ==================== */
+function renderModGrid() {
+  $("modGrid").innerHTML = CURRICULUM.map((m) => {
+    const cnt = m.chapters.reduce((a, c) => a + c.sections.length, 0);
+    return `<button class="mod-card ${m.id === curModId ? "active" : ""}" style="--mc:${m.color}" data-m="${m.id}">
+      <div class="mname"><span class="mdot"></span>${m.name}</div>
+      <div class="mnum">${m.chapters.length} 章 · ${cnt} 节</div>
+    </button>`;
+  }).join("");
+  $("modGrid")
+    .querySelectorAll(".mod-card")
+    .forEach(
+      (b) =>
+        (b.onclick = () => {
+          flushText();
+          curModId = b.dataset.m;
+          openChapters = new Set();
+          expandAllCurrentModule();
+          curSecId = secId(curModId, 0, 0);
+          renderModGrid();
+          renderTOC();
+          renderMain();
+        }),
+    );
+}
+
+/* ==================== 渲染：目录树 / 搜索结果 ==================== */
+function renderTOC() {
+  if (searchQ.trim()) {
+    renderSearch();
+    return;
+  }
+  const m = CURRICULUM.find((x) => x.id === curModId);
+  $("tocHeadTitle").textContent = m.name + " · 章节目录";
+  $("toc").innerHTML =
+    '<div class="toc-list">' +
+    m.chapters
+      .map((c, ci) => {
+        const key = m.id + ":" + ci;
+        const isOpen = openChapters.has(key);
+        return `<div class="chapter">
+      <div class="ch-head ${isOpen ? "open" : ""}" data-ch="${key}">
+        ${svg('<path d="M9 6l6 6-6 6"/>', "arrow")}
+        <span class="ch-name">${esc(c.title)}</span>
+        <span class="ch-count">${c.sections.length}节</span>
+      </div>
+      <div class="sections ${isOpen ? "open" : ""}">
+        ${c.sections
+          .map((s, si) => {
+            const sid = secId(m.id, ci, si);
+            const fc = fileCountOf(sid),
+              note = hasNoteOf(sid);
+            return `<div class="sec-item ${sid === curSecId ? "active" : ""}" data-sid="${sid}">
+            <span class="sec-t">${esc(s)}</span>
+            <span class="sec-badges">
+              ${fc ? `<span class="mini-badge has" title="${fc} 个文件">${fc}</span>` : ""}
+              ${note ? `<span class="mini-badge note" title="已填写易错点或反思">✎</span>` : ""}
+            </span>
+          </div>`;
+          })
+          .join("")}
+      </div>
+    </div>`;
+      })
+      .join("") +
+    `
+    <div class="exam-entry ${curSecId === EXAM_COLLECTION_ID ? "active" : ""}" id="examEntry">
+      ${svg('<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 13l2 2 4-4"/>')}
+      <span class="ee-t">试卷合集</span>
+      ${examFileCount() ? `<span class="mini-badge has" title="${examFileCount()} 份试卷">${examFileCount()}</span>` : ""}
+    </div>
+  </div>`;
+
+  $("toc")
+    .querySelectorAll(".ch-head")
+    .forEach(
+      (h) =>
+        (h.onclick = () => {
+          const key = h.dataset.ch;
+          if (openChapters.has(key)) openChapters.delete(key);
+          else openChapters.add(key);
+          renderTOC();
+        }),
+    );
+  $("toc")
+    .querySelectorAll(".sec-item")
+    .forEach((it) => (it.onclick = () => selectSection(it.dataset.sid)));
+  $("examEntry").onclick = selectExamCollection;
+  updateFooterStat();
+}
+function selectExamCollection() {
+  flushText();
+  curSecId = EXAM_COLLECTION_ID;
+  renderModGrid();
+  renderTOC();
+  renderMain();
+  $("main").scrollTop = 0;
+}
+function renderSearch() {
+  const q = searchQ.trim().toLowerCase();
+  const hits = ALL_SECTIONS.filter((s) =>
+    (s.title + s.cTitle + s.mName).toLowerCase().includes(q),
+  );
+  $("tocHeadTitle").textContent = `搜索结果（${hits.length}）`;
+  $("toc").innerHTML = hits.length
+    ? hits
+        .map(
+          (s) => `<div class="sr-item" data-sid="${s.id}">
+        <div class="sr-path">${esc(s.mName)} › ${esc(s.cTitle)}</div>
+        <div class="sr-title">${esc(s.title)}</div>
+      </div>`,
+        )
+        .join("")
+    : '<div class="sr-empty">没有匹配的章节，换个关键词试试</div>';
+  $("toc")
+    .querySelectorAll(".sr-item")
+    .forEach(
+      (it) =>
+        (it.onclick = () => {
+          const s = SEC_MAP[it.dataset.sid];
+          curModId = s.mId;
+          openChapters = new Set();
+          expandAllCurrentModule();
+          selectSection(s.id);
+          renderModGrid();
+        }),
+    );
+}
+function updateFooterStat() {
+  const filled = ALL_SECTIONS.filter(
+    (s) => fileCountOf(s.id) || hasNoteOf(s.id),
+  ).length;
+  $("footerStat").textContent =
+    `共 ${ALL_SECTIONS.length} 节 · 已积累资料 ${filled} 节 · 文件 ${fileMeta.length} 个${examFileCount() ? ` · 试卷 ${examFileCount()} 份` : ""}`;
+}
+function selectSection(sid) {
+  // 先保存当前正在编辑的文本
+  flushText();
+  curSecId = sid;
+  const s = SEC_MAP[sid];
+  curModId = s.mId;
+  openChapters.add(curModId + ":" + s.cIdx);
+  renderModGrid();
+  renderTOC();
+  renderMain();
+  $("main").scrollTop = 0;
+}
+
+/* ==================== 渲染：主工作区 ==================== */
+let textTimer = null;
+function flushText() {
+  const m = $("mistakesArea"),
+    r = $("reflectionArea");
+  if (!m || !r) return;
+  const sid = curSecId,
+    old = getText(sid);
+  if (old.mistakes !== m.value || old.reflection !== r.value) {
+    setText(sid, { ...old, mistakes: m.value, reflection: r.value });
+    renderTOC();
+    updateFooterStat();
+  }
+}
+function scheduleTextSave() {
+  const st = $("saveState");
+  if (st) {
+    st.className = "save-state";
+    st.textContent = "保存中…";
+  }
+  clearTimeout(textTimer);
+  textTimer = setTimeout(() => {
+    flushText();
+    const st2 = $("saveState");
+    if (st2) {
+      st2.className = "save-state saved";
+      st2.textContent = "✓ 已自动保存 " + fmtTime(Date.now());
+    }
+  }, 450);
+}
+function renderMain() {
+  if (curSecId === EXAM_COLLECTION_ID) {
+    renderExamCollection();
+    return;
+  }
+  const s = SEC_MAP[curSecId];
+  const fc = fileCountOf(s.id),
+    notes = hasNoteOf(s.id);
+  // 完成度：5 类文件 + 易错点 + 反思
+  const totalDim = CATS.length + 2;
+  let done = 0;
+  CATS.forEach((c) => {
+    if (filesOf(s.id, c.key).length) done++;
+  });
+  const t = getText(s.id);
+  if (t.mistakes && t.mistakes.trim()) done++;
+  if (t.reflection && t.reflection.trim()) done++;
+  const pct = Math.round((done / totalDim) * 100);
+
+  $("main").innerHTML = `
+    <div class="crumb"><span>${esc(s.mName)}</span><span class="sep">›</span><span>${esc(s.cTitle)}</span><span class="sep">›</span><b>${esc(s.title)}</b></div>
+    <div class="sec-header">
+      <div class="sec-title">${esc(s.title)}<span class="tag" style="--mc:${s.color}">${esc(s.mName)}</span></div>
+      <div class="progress-pill">
+        <svg class="ring" viewBox="0 0 40 40">
+          <circle cx="20" cy="20" r="16" fill="none" stroke="#e9eef8" stroke-width="4"/>
+          <circle cx="20" cy="20" r="16" fill="none" stroke="${s.color}" stroke-width="4"
+            stroke-dasharray="${((pct / 100) * 100.53).toFixed(1)} 100.53" stroke-linecap="round" transform="rotate(-90 20 20)"/>
+          <text x="20" y="23.5" text-anchor="middle" font-size="10" font-weight="700" fill="${s.color}">${pct}%</text>
+        </svg>
+        <div class="pt">备课完善度<br><span style="font-weight:400;color:var(--ink-3)">${done}/${totalDim} 项已填充 · ${fc} 个文件${notes ? " · 有教学记录" : ""}</span></div>
+      </div>
+    </div>
+
+    <div class="section-label"><span class="bar"></span>教学资源上传<span class="hint">点击或拖拽文件到对应区域，文件与公共分类索引保存到学校网盘</span></div>
+    <div class="cards-grid">
+      ${CATS.map((c) => cardHTML(s.id, c)).join("")}
+    </div>
+
+    <div class="section-label"><span class="bar"></span>教学记录<span class="hint">随写随存，用于备课复盘与学情沉淀</span></div>
+    <div class="notes-grid">
+      <div class="note-card">
+        <div class="note-head">
+          <div class="nl"><span class="ndot" style="background:#d97706"></span>学生易错点</div>
+          <div class="save-state" id="saveState"></div>
+        </div>
+        <textarea id="mistakesArea" placeholder="记录本节学生常见错误、典型错因、易混淆概念，例如：&#10;• 混淆速度与加速度的方向关系……&#10;• 受力分析漏力 / 多力……"></textarea>
+        <div class="note-foot">自动保存到本地 · 建议按班级或题型分条记录</div>
+      </div>
+      <div class="note-card">
+        <div class="note-head">
+          <div class="nl"><span class="ndot" style="background:#0e9f8e"></span>教学反思</div>
+          <div class="save-state" id="saveState2"></div>
+        </div>
+        <textarea id="reflectionArea" placeholder="记录本节课堂效果与改进思路，例如：&#10;• 哪个环节学生理解困难，下节课如何调整……&#10;• 实验 / 例题的取舍与时间安排……"></textarea>
+        <div class="note-foot">自动保存到本地 · 可用于集体备课交流</div>
+      </div>
+    </div>
+  `;
+  $("mistakesArea").value = t.mistakes || "";
+  $("reflectionArea").value = t.reflection || "";
+  $("mistakesArea").oninput = scheduleTextSave;
+  $("reflectionArea").oninput = scheduleTextSave;
+  const savedTip = t.updatedAt
+    ? "✓ 上次编辑 " + fmtTime(t.updatedAt)
+    : "尚未填写";
+  $("saveState").textContent = savedTip;
+  if (t.updatedAt) $("saveState").className = "save-state saved";
+  $("saveState2").textContent = "自动保存在本机浏览器";
+
+  // 绑定上传区
+  CATS.forEach((c) => bindUpload(s.id, c));
+}
+
+function renderExamCollection() {
+  const total = examFileCount();
+  const catOf = (mId, scKey) =>
+    EXAM_CATS.find((c) => c.key === "exam_" + mId + "_" + scKey);
+  const otherCat = EXAM_CATS.find((c) => c.key === "exam_other");
+  $("main").innerHTML = `
+    <div class="crumb"><span>试卷合集</span><span class="sep">›</span><b>按模块 · 周测卷 / 大型考试卷 / 假期作业 分类归档</b></div>
+    <div class="sec-header">
+      <div class="sec-title">试卷合集<span class="tag" style="--mc:#6366f1">集中管理</span></div>
+      <div class="progress-pill">
+        <svg class="ring" viewBox="0 0 40 40">
+          <circle cx="20" cy="20" r="16" fill="none" stroke="#e9eef8" stroke-width="4"/>
+          <circle cx="20" cy="20" r="16" fill="none" stroke="#6366f1" stroke-width="4"
+            stroke-dasharray="${(Math.min(total / 20, 1) * 100.53).toFixed(1)} 100.53" stroke-linecap="round" transform="rotate(-90 20 20)"/>
+          <text x="20" y="23.5" text-anchor="middle" font-size="10" font-weight="700" fill="#6366f1">${total}</text>
+        </svg>
+        <div class="pt">试卷归档<br><span style="font-weight:400;color:var(--ink-3)">共 ${total} 份试卷 · 六大模块各分三类 + 综合真题</span></div>
+      </div>
+    </div>
+
+    ${EXAM_MODULES.map(
+      (m) => `
+      <div class="section-label"><span class="bar" style="background:${m.color}"></span>${esc(m.label)} 试卷<span class="hint">周测卷 · 大型考试卷 · 假期作业</span></div>
+      <div class="cards-grid">
+        ${EXAM_SUBCATS.map((sc) => cardHTML(EXAM_COLLECTION_ID, catOf(m.id, sc.key))).join("")}
+      </div>
+    `,
+    ).join("")}
+
+    <div class="section-label"><span class="bar" style="background:${otherCat.color}"></span>综合 / 高考真题<span class="hint">跨册综合卷、模拟卷、高考真题</span></div>
+    <div class="cards-grid">
+      ${cardHTML(EXAM_COLLECTION_ID, otherCat)}
+    </div>
+  `;
+  EXAM_CATS.forEach((c) => bindUpload(EXAM_COLLECTION_ID, c));
+}
+
+function cardHTML(sid, c) {
+  const fs = filesOf(sid, c.key);
+  return `<div class="up-card" style="--cc:${c.color}">
+    <div class="up-head">
+      <div class="up-icon" style="background:${c.color}">${svg(c.icon)}</div>
+      <div class="up-title">${c.label}</div>
+      <div class="up-cnt">${fs.length} 个</div>
+    </div>
+    <div class="drop" data-cat="${c.key}">
+      ${svg('<path d="M12 16V4m0 0L8 8m4-4l4 4M4 17v3h16v-3"/>')}
+      <div class="d1">+ 上传${c.label}</div>
+      <div class="d2">${c.hint} · 支持拖拽</div>
+    </div>
+    <ul class="file-list">
+      ${fs.length ? fs.map((f) => fileRowHTML(f, c)).join("") : '<li class="empty-hint">暂无文件</li>'}
+    </ul>
+    <input type="file" data-input="${c.key}" multiple accept="${c.accept}">
+  </div>`;
+}
+function fileRowHTML(f, c) {
+  return `<li class="file-row">
+    <div class="fext">${extOf(f.name)}</div>
+    <div class="finfo"><div class="fname" title="${esc(f.name)}">${esc(f.name)}</div><div class="fmeta">${fmtSize(f.size)} · ${fmtTime(f.addedAt)}</div></div>
+    <div class="fops">
+      <button class="icon-btn" data-act="preview" data-key="${esc(f.key)}" title="预览/打开">${svg('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>')}</button>
+      <button class="icon-btn" data-act="download" data-key="${esc(f.key)}" title="下载">${svg('<path d="M12 4v12m0 0l-4-4m4 4l4-4M4 19h16"/>')}</button>
+      <button class="icon-btn del" data-act="delete" data-key="${esc(f.key)}" title="删除">${svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>')}</button>
+    </div>
+  </li>`;
+}
+function bindUpload(sid, c) {
+  const drop = document.querySelector(`.drop[data-cat="${c.key}"]`);
+  const input = document.querySelector(`input[data-input="${c.key}"]`);
+  drop.onclick = () => input.click();
+  input.onchange = () => {
+    if (input.files.length) addFiles(sid, c, input.files);
+    input.value = "";
+  };
+  drop.ondragover = (e) => {
+    e.preventDefault();
+    drop.classList.add("dragover");
+  };
+  drop.ondragleave = (e) => {
+    e.preventDefault();
+    drop.classList.remove("dragover");
+  };
+  drop.ondrop = (e) => {
+    e.preventDefault();
+    drop.classList.remove("dragover");
+    if (e.dataTransfer.files.length) addFiles(sid, c, e.dataTransfer.files);
+  };
+}
+async function addFiles(sid, c, fileList) {
+  if (!rootHandle || connectionState !== "connected") {
+    toast("请先点击顶部“连接网盘”或“恢复连接”");
+    return;
+  }
+  const files = Array.from(fileList || []);
+  if (!files.length) {
+    toast("未检测到可上传的文件（列表为空）");
+    return;
+  }
+  try {
+    await ensureConnectedForWrite();
+  } catch (e) {
+    toast("写入前权限校验失败：" + (e.message || e));
+    console.error("ensureConnectedForWrite 失败:", e);
+    return;
+  }
+
+  let succeeded = 0;
+  const failures = [];
+  for (const file of files) {
+    const id = makeId();
+    const storedName = `${id}__${safeFileName(file.name)}`;
+    const relativePath = [PLATFORM_DIR, FILE_DIR, sid, c.key, storedName];
+    let step = "创建目标目录";
+    let resourceDir = null;
+    let indexDir = null;
+    let indexWriteStarted = false;
+    try {
+      resourceDir = await ensureDir(rootHandle, relativePath.slice(0, -1));
+      step = "创建文件句柄";
+      const fileHandle = await resourceDir.getFileHandle(storedName, { create: true });
+      step = "创建写入流";
+      const writable = await fileHandle.createWritable();
+      step = "写入文件内容";
+      try {
+        await writable.write(file);
+        step = "关闭写入流（落盘）";
+        await writable.close();
+      } catch (writeErr) {
+        try { await writable.abort(); } catch (_) { /* 写入流可能已经关闭 */ }
+        throw writeErr;
+      }
+
+      const record = {
+        id,
+        key: id,
+        sectionId: normalizeSectionId(sid),
+        cat: c.key,
+        name: file.name,
+        size: file.size,
+        type: file.type || "application/octet-stream",
+        addedAt: Date.now(),
+        relativePath,
+      };
+      step = "获取索引目录";
+      indexDir = await getDirByPath([PLATFORM_DIR, RESOURCE_DIR], true);
+      step = "写入公共索引 JSON";
+      indexWriteStarted = true;
+      await writeTextFile(indexDir, `${id}.json`, JSON.stringify(record, null, 2));
+      fileMeta.push(record);
+      succeeded++;
+    } catch (err) {
+      const reason = `[${step}] ${err.name || "Error"}: ${err.message || err}`;
+      const rollbackErrors = [];
+      // 上传失败时尽量回滚半成品，避免共享盘留下无法被索引发现的文件。
+      if (indexDir && indexWriteStarted) {
+        try { await indexDir.removeEntry(`${id}.json`); }
+        catch (rollbackErr) { rollbackErrors.push("索引回滚失败：" + rollbackErr.message); }
+      }
+      if (resourceDir) {
+        try { await resourceDir.removeEntry(storedName); }
+        catch (rollbackErr) {
+          if (rollbackErr.name !== "NotFoundError") rollbackErrors.push("文件回滚失败：" + rollbackErr.message);
+        }
+      }
+      const fullReason = rollbackErrors.length ? `${reason}；${rollbackErrors.join("；")}。请运行“检查索引”` : reason;
+      console.error("上传失败 ->", file.name, fullReason, err);
+      failures.push(`${file.name}：${fullReason}`);
+    }
+  }
+
+  renderMain();
+  renderTOC();
+  updateFooterStat();
+
+  if (failures.length) {
+    console.warn("本次上传失败详情：", failures);
+    toast(`成功 ${succeeded} 个，失败 ${failures.length} 个｜${failures[0]}`);
+  } else {
+    toast(`已上传 ${succeeded} 个文件到学校网盘「${c.label}」`);
+  }
+}
+async function handleFileAct(act, key) {
+  const rec = fileMeta.find((f) => f.id === key || f.key === key);
+  if (!rec) {
+    toast("资源索引不存在，请刷新公共索引");
+    return;
+  }
+  try {
+    if (act === "delete") {
+      const ok = await askConfirm(
+        "确定删除该文件？",
+        "删除文件",
+        `「${rec.name}」将从学校网盘永久删除，确定继续吗？`,
+        true,
+      );
+      if (!ok) return;
+      await ensureConnectedForWrite();
+      const fileDir = await getDirByPath(rec.relativePath.slice(0, -1), false);
+      await fileDir.removeEntry(rec.relativePath.at(-1));
+      // 先删除真实文件，再删除索引；索引删除失败时明确提示，交由索引检查修复。
+      const indexDir = await getDirByPath([PLATFORM_DIR, RESOURCE_DIR], false);
+      try {
+        await indexDir.removeEntry(`${rec.id || rec.key}.json`);
+        fileMeta = fileMeta.filter((f) => f.id !== rec.id && f.key !== rec.key);
+        toast("已从共享网盘删除文件");
+      } catch (indexErr) {
+        fileMeta = fileMeta.filter((f) => f.id !== rec.id && f.key !== rec.key);
+        console.error("实际文件已删除，但索引 JSON 未能删除", indexErr);
+        toast("实际文件已删除，但索引清理失败；请点击“检查索引”修复");
+      }
+      renderMain();
+      renderTOC();
+      updateFooterStat();
+    } else {
+      const handle = await resolveFileHandle(rec);
+      const blob = await handle.getFile();
+      if (act === "download") {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = rec.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      } else if (act === "preview") openPreview({ ...rec, blob });
+    }
+  } catch (e) {
+    console.error(e);
+    toast("操作失败：" + (e.message || e));
+  }
+}
+function openPreview(rec) {
+  const url = URL.createObjectURL(rec.blob);
+  const t = (rec.type || "").toLowerCase(),
+    n = rec.name.toLowerCase();
+  let html = "";
+  if (t.startsWith("image/") || /\.(gif|png|jpe?g|webp|svg|bmp)$/.test(n))
+    html = `<img src="${url}" alt="${esc(rec.name)}">`;
+  else if (t.startsWith("video/") || /\.(mp4|webm|mov|ogv)$/.test(n))
+    html = `<video src="${url}" controls autoplay></video>`;
+  else if (t.startsWith("audio/") || /\.(mp3|wav|ogg|m4a)$/.test(n))
+    html = `<audio src="${url}" controls></audio>`;
+  else if (t === "application/pdf" || n.endsWith(".pdf"))
+    html = `<iframe src="${url}" title="${esc(rec.name)}"></iframe>`;
+  else
+    html = `<div class="modal-fallback"><div class="big">${extOf(rec.name)}</div><div style="font-weight:700;font-size:16px">${esc(rec.name)}</div><div style="color:var(--ink-3);margin:6px 0 18px">${fmtSize(rec.size)} · 该格式暂不支持在线预览</div><a href="${url}" download="${esc(rec.name)}" class="btn-top" style="background:var(--brand);border:none">下载文件查看</a></div>`;
+  $("modalTitle").textContent = rec.name;
+  $("modalBody").innerHTML = html;
+  $("modal").classList.add("show");
+  $("modal")._url = url;
+}
+function closeModal() {
+  $("modal").classList.remove("show");
+  if ($("modal")._url) {
+    URL.revokeObjectURL($("modal")._url);
+    $("modal")._url = null;
+  }
+  $("modalBody").innerHTML = "";
+}
+
+/* ==================== 教学记录备份（资源文件与公共索引已在 SMB 中） ==================== */
+async function exportBackup() {
+  const texts = {};
+  ALL_SECTIONS.forEach((s) => {
+    const t = getText(s.id);
+    if (t.mistakes || t.reflection) texts[s.id] = t;
+  });
+  const payload = {
+    app: "高中物理教学工作台",
+    version: 2,
+    exportedAt: Date.now(),
+    texts,
+    notice: "资源文件及公共索引保存在学校 SMB 网盘，不包含在本备份中。",
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {
+    type: "application/json",
+  });
+  const d = new Date(),
+    stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+  const url = URL.createObjectURL(blob),
+    a = document.createElement("a");
+  a.href = url;
+  a.download = `高中物理教学记录备份_${stamp}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  toast(`已导出 ${Object.keys(texts).length} 节教学记录（不含网盘文件）`);
+}
+function importBackup() {
+  const inp = document.createElement("input");
+  inp.type = "file";
+  inp.accept = ".json,application/json";
+  inp.onchange = async () => {
+    const f = inp.files[0];
+    if (!f) return;
+    try {
+      const p = JSON.parse(await f.text());
+      if (p.app !== "高中物理教学工作台" || !p.texts) {
+        toast("备份文件格式不正确");
+        return;
+      }
+      if (
+        !(await askConfirm(
+          "导入教学记录",
+          "确认导入",
+          `备份包含 ${Object.keys(p.texts || {}).length} 节教学记录。导入将覆盖对应章节的本机记录；学校网盘中的文件不会改变，是否继续？`,
+          true,
+        ))
+      )
+        return;
+      for (const [sid, t] of Object.entries(p.texts)) setText(normalizeSectionId(sid), t);
+      renderAll();
+      toast("教学记录导入完成");
+    } catch (e) {
+      console.error(e);
+      toast("导入失败：文件格式有误");
+    }
+  };
+  inp.click();
+}
+function renderAll() {
+  renderModGrid();
+  renderTOC();
+  renderMain();
+  updateFooterStat();
+}
+
+/* ==================== 事件绑定 & 初始化 ==================== */
+$("btnToggleAll").onclick = () => {
+  const m = CURRICULUM.find((x) => x.id === curModId);
+  const allOpen = m.chapters.every((_, ci) =>
+    openChapters.has(m.id + ":" + ci),
+  );
+  if (allOpen) {
+    m.chapters.forEach((_, ci) => openChapters.delete(m.id + ":" + ci));
+  } else {
+    expandAllCurrentModule();
+  }
+  renderTOC();
+};
+$("searchInput").oninput = (e) => {
+  searchQ = e.target.value;
+  $("searchClr").style.display = searchQ ? "block" : "none";
+  renderTOC();
+};
+$("searchClr").onclick = () => {
+  $("searchInput").value = "";
+  searchQ = "";
+  $("searchClr").style.display = "none";
+  renderTOC();
+};
+$("btnExport").onclick = exportBackup;
+$("btnImport").onclick = importBackup;
+$("btnConnect").onclick = connectShare;
+$("btnCheckIndex").onclick = checkAndRepairIndex;
+$("btnRefresh").onclick = async () => {
+  try {
+    if (!rootHandle) {
+      toast("请先连接网盘");
+      return;
+    }
+    if (!(await requestWritePermission(rootHandle))) {
+      connectionState = "needs-permission";
+      updateConnectionUI("网盘授权已失效，请恢复连接", false);
+      toast("请点击顶部“恢复连接”重新授权");
+      return;
+    }
+    await refreshPublicIndex(true);
+  } catch (e) {
+    toast("刷新失败：" + (e.message || e));
+  }
+};
+$("modalClose").onclick = closeModal;
+$("modal").onclick = (e) => {
+  if (e.target === $("modal")) closeModal();
+};
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    closeModal();
+    $("confirmMask").classList.remove("show");
+  }
+});
+/* 事件委托：统一处理所有文件行的 预览/下载/删除 按钮，避免 :has() 兼容问题 */
+$("main").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-act]");
+  if (btn) handleFileAct(btn.dataset.act, btn.dataset.key);
+});
+
+/* 启动：先尝试恢复上次授权的共享目录，再渲染工作台 */
+(async function init() {
+  try {
+    await openConnectionDB();
+    expandAllCurrentModule();
+    renderAll();
+    await tryRestoreShare();
+  } catch (e) {
+    console.error("初始化失败", e);
+    updateConnectionUI("初始化失败，请刷新网页", false);
+  }
+})();
