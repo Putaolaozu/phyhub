@@ -4,10 +4,114 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#3457d5" />
-    <title>高中物理教学工作台 · 人教版</title>
+    <title>高中物理教学资源共享工作台</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
+    <!-- 首次使用引导：连接成功后自动隐藏；再次访问时会优先恢复上次授权。 -->
+    <section
+      class="welcome-screen"
+      id="welcomeScreen"
+      aria-labelledby="welcomeTitle"
+      aria-live="polite"
+    >
+      <div class="welcome-shell">
+        <div class="welcome-brand">
+          <div class="welcome-mark" aria-hidden="true"></div>
+        </div>
+
+        <div class="welcome-content">
+          <section class="welcome-intro">
+            <h1 id="welcomeTitle">欢迎使用<br /><em>高中物理教学工作台</em></h1>
+            <div class="welcome-steps">
+              <div class="welcome-step">
+                <span class="step-number">01</span>
+                <div>
+                  <b>先登录学校网盘</b>
+                </div>
+              </div>
+              <div class="welcome-step">
+                <span class="step-number">02</span>
+                <div>
+                  <b>选择科组共享目录</b
+                  ><small>选择网盘文件夹（例如“致远物理科组”）。</small>
+                </div>
+              </div>
+              <div class="welcome-step">
+                <span class="step-number">03</span>
+                <div>
+                  <b>允许浏览器读写</b>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="welcome-connect-card" aria-label="连接学校网盘">
+            <div class="connect-card-icon">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+              >
+                <path
+                  d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"
+                />
+                <path d="M12 11v6m-2.5-2.5L12 17l2.5-2.5" />
+              </svg>
+            </div>
+            <h2>请先连接学校网盘</h2>
+            <p class="connect-card-desc">首次连接需要手动授权一次。</p>
+            <div class="connect-status" id="welcomeStatus">
+              首次使用，请先连接学校网盘。
+            </div>
+            <button
+              class="welcome-connect-btn"
+              id="btnWelcomeConnect"
+              type="button"
+            >
+              <span>选择学校网盘</span>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path d="M5 12h14m-6-6 6 6-6 6" />
+              </svg>
+            </button>
+            <div class="connect-card-foot">
+              <span class="secure-dot"></span> 仅在当前浏览器授权访问共享目录
+            </div>
+            <div class="connect-help">
+              <b>连接前请确认网盘已连接</b
+              ><span>建议使用最新版 Chrome 或 Edge 浏览器</span>
+            </div>
+          </section>
+        </div>
+
+        <footer class="site-footer">
+          <p>
+            Made by
+            <a
+              href="https://github.com/Putaolaozu/seatconvertor"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="putaolaozu 的 GitHub 主页"
+            >
+              <img
+                src="icons/github.svg"
+                width="16"
+                height="16"
+                alt=""
+                aria-hidden="true"
+              />
+              putaolaozu
+            </a>
+          </p>
+        </footer>
+      </div>
+    </section>
     <div class="topbar">
       <div class="logo">
         <svg
@@ -42,9 +146,7 @@
       </div>
       <div class="title">
         <h1>高中物理教学工作台</h1>
-        <div class="sub">
-          人教版（2019/2024）· 六大模块 · 逐节资源与教学反思
-        </div>
+        <div class="sub">人教版</div>
       </div>
       <div class="spacer"></div>
       <div class="search">

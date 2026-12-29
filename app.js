@@ -238,12 +238,44 @@ function examFileCount() {
   return fileMeta.filter((f) => f.sectionId === EXAM_COLLECTION_ID).length;
 }
 
+function updateWelcomeScreen(message = "") {
+  const screen = $("welcomeScreen");
+  const status = $("welcomeStatus");
+  const button = $("btnWelcomeConnect");
+  if (!screen) return;
+
+  const connected = connectionState === "connected";
+  screen.classList.toggle("is-hidden", connected);
+  screen.setAttribute("aria-hidden", connected ? "true" : "false");
+
+  if (status && message) status.textContent = message;
+  if (button) {
+    if (connectionState === "connecting") {
+      button.disabled = true;
+      button.querySelector("span").textContent = "正在连接…";
+    } else {
+      button.disabled = false;
+      button.querySelector("span").textContent =
+        connectionState === "needs-permission" ? "恢复上次连接" :
+        connectionState === "needs-reselect" ? "重新选择网盘" :
+        rootHandle ? "恢复上次连接" : "选择学校网盘";
+    }
+  }
+}
+
 function updateConnectionUI(message, connected = connectionState === "connected") {
   const status = $("connectionStatus"),
     btn = $("btnConnect"),
     refresh = $("btnRefresh"),
     check = $("btnCheckIndex");
   if (status) status.textContent = message;
+  updateWelcomeScreen(
+    connectionState === "connected" ? "网盘已连接，正在进入工作台…" :
+    connectionState === "connecting" ? "正在连接并初始化共享资源目录，请稍候…" :
+    connectionState === "needs-permission" ? "已找到上次使用的网盘，请授权恢复访问。" :
+    connectionState === "needs-reselect" ? "上次使用的目录暂时无法访问，请重新选择科组共享文件夹。" :
+    message || "首次使用，请先连接学校网盘。"
+  );
   if (btn) {
     if (connected || connectionState === "connected") {
       btn.textContent = "更换网盘";
@@ -1268,6 +1300,7 @@ $("searchClr").onclick = () => {
 $("btnExport").onclick = exportBackup;
 $("btnImport").onclick = importBackup;
 $("btnConnect").onclick = connectShare;
+$("btnWelcomeConnect").onclick = connectShare;
 $("btnCheckIndex").onclick = checkAndRepairIndex;
 $("btnRefresh").onclick = async () => {
   try {
