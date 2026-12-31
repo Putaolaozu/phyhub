@@ -507,7 +507,14 @@ async function refreshPublicIndex(showToast = true) {
       console.warn("跳过无法读取的索引文件：" + entry.name, err);
     }
   }
-  fileMeta = records;
+  const deduped = new Map();
+  for (const rec of records) {
+    const prev = deduped.get(rec.id);
+    if (!prev || (rec.addedAt || 0) >= (prev.addedAt || 0)) {
+      deduped.set(rec.id, rec);
+    }
+  }
+  fileMeta = Array.from(deduped.values());
   renderAll();
   if (showToast) toast("公共索引已刷新：" + records.length + " 个资源");
   return records.length;
@@ -573,6 +580,20 @@ function inferRecordFromPath(relativePath, file) {
     relativePath: [PLATFORM_DIR, FILE_DIR, ...relativePath],
   };
 }
+const IGNORED_SYSTEM_FILES = new Set(["thumbs.db", "desktop.ini", ".ds_store"]);
+
+function isIgnoredSystemFile(relativePath) {
+  const name = String(relativePath.at(-1) || "").toLowerCase();
+  if (IGNORED_SYSTEM_FILES.has(name)) return true;
+  if (
+    name.startsWith("~$") ||
+    name.endsWith(".tmp") ||
+    name.endsWith(".crdownload")
+  ) {
+    return true;
+  }
+  return false;
+}
 async function checkAndRepairIndex() {
   if (!rootHandle || connectionState !== "connected") {
     toast("请先连接或恢复网盘");
@@ -607,6 +628,7 @@ async function checkAndRepairIndex() {
     const unsupported = [];
 
     for (const item of unindexedFiles) {
+      if (isIgnoredSystemFile(item.relativePath)) continue;
       try {
         const file = await item.handle.getFile();
         const record = inferRecordFromPath(item.relativePath, file);
@@ -625,12 +647,18 @@ async function checkAndRepairIndex() {
       return;
     }
 
+    const previewUnsupported = unsupported.slice(0, 5).map((p) => `  - ${p}`);
+    if (unsupported.length > 5) {
+      previewUnsupported.push(`  - ...还有 ${unsupported.length - 5} 项`);
+    }
     const summary = [
       `已登记但实际文件不存在：${missingRecords.length} 条`,
       `实际文件存在但缺少索引：${unindexedFiles.length} 个（其中可自动补建 ${recoverable.length} 个）`,
       `无法自动识别的文件：${unsupported.length} 个`,
+      ...previewUnsupported,
       "确认修复后，将删除指向不存在文件的索引，并为可识别文件补建索引；不会删除任何实际教学文件。",
     ].join("\n");
+
     const ok = await askConfirm("公共索引检查结果", "修复索引", summary, false);
     if (!ok) {
       toast("已取消索引修复，没有修改网盘内容");
@@ -1122,8 +1150,10 @@ function createFileRow(file) {
   return row;
 }
 function bindUpload(sid, c) {
-  const drop = document.querySelector(`.drop[data-cat="${c.key}"]`);
-  const input = document.querySelector(`input[data-input="${c.key}"]`);
+  const main = $("main");
+  const drop = main.querySelector(`.drop[data-cat="${c.key}"]`);
+  const input = main.querySelector(`input[data-input="${c.key}"]`);
+  if (!drop || !input) return;
   drop.onclick = () => input.click();
   input.onchange = () => {
     if (input.files.length) addFiles(sid, c, input.files);
@@ -1303,6 +1333,11 @@ async function handleFileAct(act, key) {
   }
 }
 function openPreview(rec) {
+  const modal = $("modal");
+  if (modal._url) {
+    URL.revokeObjectURL(modal._url);
+    modal._url = null;
+  }
   const url = URL.createObjectURL(rec.blob);
   const type = (rec.type || "").toLowerCase();
   const name = rec.name.toLowerCase();
