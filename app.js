@@ -12,7 +12,6 @@ function secId(mId, cIdx, sIdx) {
   return SECTION_ID_MAP[key] || `${mId}-s-${fallbackStableHash(key)}`;
 }
 function fallbackStableHash(value) {
-  // FNV-1a；SECTION_ID_MAP 是正式 ID 来源，此哈希仅用于新添但尚未登记的章节。
   let hash = 2166136261;
   for (let i = 0; i < value.length; i++) {
     hash ^= value.charCodeAt(i);
@@ -20,10 +19,14 @@ function fallbackStableHash(value) {
   }
   return (hash >>> 0).toString(36);
 }
+
 const ALL_SECTIONS = [];
+const UNREGISTERED_SECTIONS = [];
 CURRICULUM.forEach((m) => {
   m.chapters.forEach((c, ci) => {
     c.sections.forEach((s, si) => {
+      const key = sectionKey(m.id, c.title, s);
+      if (!SECTION_ID_MAP[key]) UNREGISTERED_SECTIONS.push(key);
       ALL_SECTIONS.push({
         id: secId(m.id, ci, si),
         legacyId: `${m.id}-c${ci}-s${si}`,
@@ -38,6 +41,13 @@ CURRICULUM.forEach((m) => {
     });
   });
 });
+if (UNREGISTERED_SECTIONS.length) {
+  console.warn(
+    `[PhyHub] 有 ${UNREGISTERED_SECTIONS.length} 个小节尚未登记在 SECTION_ID_MAP 中，已临时使用稳定哈希：`,
+    UNREGISTERED_SECTIONS,
+  );
+}
+
 const SEC_MAP = Object.fromEntries(ALL_SECTIONS.map((s) => [s.id, s]));
 const LEGACY_TO_STABLE_ID = Object.fromEntries(
   ALL_SECTIONS.map((s) => [s.legacyId, s.id]),
@@ -51,67 +61,20 @@ function normalizeSectionId(id) {
 
 /* ==================== 上传类别 ==================== */
 const CATS = [
-  {
-    key: "courseware",
-    label: "课件",
-    color: "#3457d5",
-    accept: ".ppt,.pptx,.pdf,.key,.odp,.doc,.docx",
-    hint: "PPT / PDF 课件",
-    icon: "courseware",
-  },
-  {
-    key: "video",
-    label: "视频",
-    color: "#db2777",
-    accept: "video/*,.mp4,.mkv,.avi,.mov,.webm",
-    hint: "课堂实录 / 微课视频",
-    icon: "video",
-  },
-  {
-    key: "animation",
-    label: "动画",
-    color: "#0891b2",
-    accept: ".gif,.html,.mp4,.webm,.svg",
-    hint: "仿真 / 交互动画",
-    icon: "animation",
-  },
-  {
-    key: "homework",
-    label: "作业",
-    color: "#0e9f8e",
-    accept: ".pdf,.doc,.docx,.png,.jpg,.jpeg,.zip,.rar",
-    hint: "作业文件 / 练习卷",
-    icon: "homework",
-  },
-  {
-    key: "mistakes",
-    label: "易错题",
-    color: "#d97706",
-    accept: ".pdf,.doc,.docx,.png,.jpg,.jpeg,.zip,.rar",
-    hint: "易错题集 / 错题图片",
-    icon: "mistakes",
-  },
+  { key: "courseware", label: "课件", color: "#3457d5", accept: ".ppt,.pptx,.pdf,.key,.odp,.doc,.docx", hint: "PPT / PDF 课件", icon: "courseware" },
+  { key: "video", label: "视频", color: "#db2777", accept: "video/*,.mp4,.mkv,.avi,.mov,.webm", hint: "课堂实录 / 微课视频", icon: "video" },
+  { key: "animation", label: "动画", color: "#0891b2", accept: ".gif,.html,.mp4,.webm,.svg", hint: "仿真 / 交互动画", icon: "animation" },
+  { key: "homework", label: "作业", color: "#0e9f8e", accept: ".pdf,.doc,.docx,.png,.jpg,.jpeg,.zip,.rar", hint: "作业文件 / 练习卷", icon: "homework" },
+  { key: "mistakes", label: "易错题", color: "#d97706", accept: ".pdf,.doc,.docx,.png,.jpg,.jpeg,.zip,.rar", hint: "易错题集 / 错题图片", icon: "mistakes" },
 ];
 
-/* ==================== 试卷合集（独立于章节目录，按模块 → 试卷类型集中管理） ==================== */
+/* ==================== 试卷合集 ==================== */
 const EXAM_COLLECTION_ID = "__exam_collection__";
 const EXAM_ICON = "exam";
 const EXAM_SUBCATS = [
-  {
-    key: "weekly",
-    label: "周测卷",
-    icon: "weekly",
-  },
-  {
-    key: "big",
-    label: "大型考试卷",
-    icon: "exam",
-  },
-  {
-    key: "holiday",
-    label: "假期作业",
-    icon: "holiday",
-  },
+  { key: "weekly", label: "周测卷", icon: "weekly" },
+  { key: "big", label: "大型考试卷", icon: "exam" },
+  { key: "holiday", label: "假期作业", icon: "holiday" },
 ];
 const EXAM_MODULES = [
   { id: "bx1", label: "必修一", color: "#3457d5" },
@@ -121,11 +84,7 @@ const EXAM_MODULES = [
   { id: "xb2", label: "选择性必修2", color: "#db2777" },
   { id: "xb3", label: "选择性必修3", color: "#0891b2" },
 ];
-const EXAM_OTHER = {
-  key: "exam_other",
-  label: "综合 / 高考真题",
-  color: "#6366f1",
-};
+const EXAM_OTHER = { key: "exam_other", label: "综合 / 高考真题", color: "#6366f1" };
 const EXAM_CATS = [];
 EXAM_MODULES.forEach((m) =>
   EXAM_SUBCATS.forEach((sc) => {
@@ -146,16 +105,16 @@ EXAM_CATS.push({
   icon: EXAM_ICON,
 });
 
-/* ==================== SMB 公共资源存储 + IndexedDB 授权句柄 ====================
-   真实文件与公共索引均保存在学校 SMB 共享目录；IndexedDB 仅保存目录句柄。
-   教学反思仍按原模板保存在当前浏览器 localStorage（个人数据）。
-*/
+/* ==================== SMB 公共资源存储 + IndexedDB 授权句柄 ==================== */
 const HANDLE_DB = "PhysicsWorkbenchConnectionDB";
 const HANDLE_STORE = "settings";
 const HANDLE_KEY = "smbRootDirectory";
 const PLATFORM_DIR = "_物理科组平台";
 const RESOURCE_DIR = "resources";
 const FILE_DIR = "files";
+const RECYCLE_DIR = "recycle";
+const TXT_PREFIX = "phywb_txt_";
+
 let connectionDb = null;
 let rootHandle = null;
 let connectionState = "none"; // none | needs-permission | needs-reselect | connecting | connected
@@ -165,7 +124,6 @@ let uploadInProgress = false;
 let batchMode = false;
 const selectedResourceIds = new Set();
 let trashRecords = [];
-const TXT_PREFIX = "phywb_txt_";
 
 function openConnectionDB() {
   return new Promise((resolve, reject) => {
@@ -175,10 +133,7 @@ function openConnectionDB() {
       if (!d.objectStoreNames.contains(HANDLE_STORE))
         d.createObjectStore(HANDLE_STORE, { keyPath: "key" });
     };
-    req.onsuccess = () => {
-      connectionDb = req.result;
-      resolve(connectionDb);
-    };
+    req.onsuccess = () => { connectionDb = req.result; resolve(connectionDb); };
     req.onerror = () => reject(req.error);
   });
 }
@@ -192,10 +147,7 @@ function saveDirectoryHandle(handle) {
 }
 function loadDirectoryHandle() {
   return new Promise((resolve, reject) => {
-    const req = connectionDb
-      .transaction(HANDLE_STORE, "readonly")
-      .objectStore(HANDLE_STORE)
-      .get(HANDLE_KEY);
+    const req = connectionDb.transaction(HANDLE_STORE, "readonly").objectStore(HANDLE_STORE).get(HANDLE_KEY);
     req.onsuccess = () => resolve(req.result?.handle || null);
     req.onerror = () => reject(req.error);
   });
@@ -203,7 +155,6 @@ function loadDirectoryHandle() {
 function getText(sid) {
   try {
     let raw = localStorage.getItem(TXT_PREFIX + sid);
-    // 兼容旧版按章节位置生成的本机教学记录 ID，首次读取时迁移到永久 ID。
     if (!raw && STABLE_TO_LEGACY_ID[sid]) {
       const legacyKey = TXT_PREFIX + STABLE_TO_LEGACY_ID[sid];
       raw = localStorage.getItem(legacyKey);
@@ -219,37 +170,28 @@ function getText(sid) {
   }
 }
 function setText(sid, obj) {
-  localStorage.setItem(
-    TXT_PREFIX + sid,
-    JSON.stringify({ ...obj, updatedAt: Date.now() }),
-  );
+  localStorage.setItem(TXT_PREFIX + sid, JSON.stringify({ ...obj, updatedAt: Date.now() }));
+}
+function getSectionIdsOf(file) {
+  return Array.isArray(file.sectionIds) && file.sectionIds.length ? file.sectionIds : [file.sectionId];
 }
 function filesOf(sid, cat) {
   return fileMeta
-    .filter(
-      (f) =>
-        (Array.isArray(f.sectionIds) ? f.sectionIds : [f.sectionId]).includes(
-          sid,
-        ) && f.cat === cat,
-    )
+    .filter((f) => getSectionIdsOf(f).includes(sid) && f.cat === cat)
     .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
 }
 function fileCountOf(sid) {
-  return fileMeta.filter((f) =>
-    (Array.isArray(f.sectionIds) ? f.sectionIds : [f.sectionId]).includes(sid),
-  ).length;
+  return fileMeta.filter((f) => getSectionIdsOf(f).includes(sid)).length;
 }
 function hasNoteOf(sid) {
   const t = getText(sid);
-  return !!(
-    (t.mistakes && t.mistakes.trim()) ||
-    (t.reflection && t.reflection.trim())
-  );
+  return !!((t.mistakes && t.mistakes.trim()) || (t.reflection && t.reflection.trim()));
 }
 function examFileCount() {
-  return fileMeta.filter((f) => f.sectionId === EXAM_COLLECTION_ID).length;
+  return fileMeta.filter((f) => f.sectionId === EXAM_COLLECTION_ID || getSectionIdsOf(f).includes(EXAM_COLLECTION_ID)).length;
 }
 
+/* ==================== UI 连接状态 ==================== */
 function updateWelcomeScreen(message = "") {
   const screen = $("welcomeScreen");
   const status = $("welcomeStatus");
@@ -279,14 +221,11 @@ function updateWelcomeScreen(message = "") {
   }
 }
 
-function updateConnectionUI(
-  message,
-  connected = connectionState === "connected",
-) {
-  const status = $("connectionStatus"),
-    btn = $("btnConnect"),
-    refresh = $("btnRefresh"),
-    check = $("btnCheckIndex");
+function updateConnectionUI(message, connected = connectionState === "connected") {
+  const status = $("connectionStatus");
+  const btn = $("btnConnect");
+  const refresh = $("btnRefresh");
+  const check = $("btnCheckIndex");
   if (status) status.textContent = message;
   updateWelcomeScreen(
     connectionState === "connected"
@@ -300,7 +239,7 @@ function updateConnectionUI(
             : message || "首次使用，请先连接学校网盘。",
   );
   if (btn) {
-    if (connected || connectionState === "connected") {
+    if (connected) {
       btn.textContent = "更换网盘";
       btn.title = "选择另一个学校共享目录";
     } else if (connectionState === "needs-reselect") {
@@ -314,30 +253,20 @@ function updateConnectionUI(
       btn.title = "选择学校共享目录";
     }
   }
-  if (refresh)
-    refresh.disabled = !(connected || connectionState === "connected");
-  if (check) check.disabled = !(connected || connectionState === "connected");
+  if (refresh) refresh.disabled = !connected;
+  if (check) check.disabled = !connected;
 }
+
 async function permissionState(handle) {
-  try {
-    return await handle.queryPermission({ mode: "readwrite" });
-  } catch (e) {
-    return "prompt";
-  }
+  try { return await handle.queryPermission({ mode: "readwrite" }); }
+  catch (_) { return "prompt"; }
 }
 async function requestWritePermission(handle) {
-  // 必须从点击等用户手势触发；不在页面启动时主动弹出系统授权窗口。
-  try {
-    const state = await handle.requestPermission({ mode: "readwrite" });
-    return state === "granted";
-  } catch (e) {
-    console.warn("申请目录读写权限失败", e);
-    return false;
-  }
+  try { return (await handle.requestPermission({ mode: "readwrite" })) === "granted"; }
+  catch (e) { console.warn("申请目录读写权限失败", e); return false; }
 }
 async function ensureConnectedForWrite() {
-  if (!rootHandle || connectionState !== "connected")
-    throw new Error("请先连接学校网盘");
+  if (!rootHandle || connectionState !== "connected") throw new Error("请先连接学校网盘");
   if (!(await requestWritePermission(rootHandle))) {
     connectionState = "needs-permission";
     updateConnectionUI("网盘授权已失效，请点击“恢复连接”", false);
@@ -345,26 +274,18 @@ async function ensureConnectedForWrite() {
   }
 }
 async function chooseShareDirectory() {
-  if (uploadInProgress) {
-    toast("上传过程中不能切换网盘，请等待上传完成");
-    return;
-  }
+  if (uploadInProgress) { toast("上传过程中不能切换网盘，请等待上传完成"); return; }
   if (!window.showDirectoryPicker)
     throw new Error("当前浏览器不支持文件夹访问，请使用最新版 Chrome 或 Edge");
 
   const previousHandle = rootHandle;
   const previousState = connectionState;
-  const handle = await window.showDirectoryPicker({
-    id: "physics-workbench-share",
-    mode: "readwrite",
-  });
+  const handle = await window.showDirectoryPicker({ id: "physics-workbench-share", mode: "readwrite" });
   if (!(await requestWritePermission(handle))) {
     rootHandle = previousHandle;
     connectionState = previousState;
     updateConnectionUI(
-      previousState === "connected"
-        ? "仍连接原网盘：" + previousHandle.name
-        : "未获得网盘读写权限",
+      previousState === "connected" ? "仍连接原网盘：" + previousHandle.name : "未获得网盘读写权限",
       previousState === "connected",
     );
     toast("未获得网盘读写权限，请重新选择并允许访问");
@@ -384,9 +305,7 @@ async function chooseShareDirectory() {
     rootHandle = previousHandle;
     connectionState = previousState;
     updateConnectionUI(
-      previousState === "connected"
-        ? "仍连接原网盘：" + previousHandle.name
-        : "初始化失败，请检查目录权限或重新选择",
+      previousState === "connected" ? "仍连接原网盘：" + previousHandle.name : "初始化失败，请检查目录权限或重新选择",
       previousState === "connected",
     );
     throw e;
@@ -394,42 +313,33 @@ async function chooseShareDirectory() {
 }
 async function connectShare() {
   try {
-    // 已连接状态下，按钮明确执行“更换网盘”；失败/失效状态下允许重新选择。
-    if (
-      !rootHandle ||
-      connectionState === "connected" ||
-      connectionState === "needs-reselect"
-    ) {
+    if (!rootHandle || connectionState === "connected" || connectionState === "needs-reselect") {
       await chooseShareDirectory();
       return;
     }
-
-    if (rootHandle) {
-      const ok = await requestWritePermission(rootHandle);
-      if (!ok) {
-        connectionState = "needs-reselect";
-        updateConnectionUI("上次网盘授权未恢复，可重新选择网盘", false);
-        toast("恢复授权失败。再次点击“重新选择网盘”可更换目录");
-        return;
-      }
-      try {
-        await initialiseShare();
-        connectionState = "connected";
-        updateConnectionUI("已连接：" + rootHandle.name, true);
-        toast("已恢复上次网盘连接");
-      } catch (e) {
-        console.error("恢复上次网盘失败", e);
-        connectionState = "needs-reselect";
-        updateConnectionUI("上次目录无法访问，请重新选择网盘", false);
-        toast("上次网盘无法访问，请再次点击按钮重新选择目录");
-      }
+    const ok = await requestWritePermission(rootHandle);
+    if (!ok) {
+      connectionState = "needs-reselect";
+      updateConnectionUI("上次网盘授权未恢复，可重新选择网盘", false);
+      toast("恢复授权失败。再次点击“重新选择网盘”可更换目录");
+      return;
+    }
+    try {
+      await initialiseShare();
+      connectionState = "connected";
+      updateConnectionUI("已连接：" + rootHandle.name, true);
+      toast("已恢复上次网盘连接");
+    } catch (e) {
+      console.error("恢复上次网盘失败", e);
+      connectionState = "needs-reselect";
+      updateConnectionUI("上次目录无法访问，请重新选择网盘", false);
+      toast("上次网盘无法访问，请再次点击按钮重新选择目录");
     }
   } catch (e) {
     if (e.name === "AbortError") return;
     console.error(e);
     toast("连接失败：" + (e.message || e));
-    if (rootHandle && connectionState !== "connected")
-      connectionState = "needs-reselect";
+    if (rootHandle && connectionState !== "connected") connectionState = "needs-reselect";
     updateConnectionUI("连接失败，请重试", false);
   }
 }
@@ -464,10 +374,11 @@ async function tryRestoreShare() {
     updateConnectionUI("需要重新连接网盘", false);
   }
 }
+
+/* ==================== 文件系统基础操作 ==================== */
 async function ensureDir(parent, parts) {
   let current = parent;
-  for (const part of parts)
-    current = await current.getDirectoryHandle(part, { create: true });
+  for (const part of parts) current = await current.getDirectoryHandle(part, { create: true });
   return current;
 }
 async function getDirByPath(parts, create = false) {
@@ -475,8 +386,7 @@ async function getDirByPath(parts, create = false) {
 }
 async function getDirByPathFrom(baseHandle, parts, create = false) {
   let current = baseHandle;
-  for (const part of parts)
-    current = await current.getDirectoryHandle(part, { create });
+  for (const part of parts) current = await current.getDirectoryHandle(part, { create });
   return current;
 }
 async function writeTextFile(dirHandle, name, text) {
@@ -486,91 +396,9 @@ async function writeTextFile(dirHandle, name, text) {
     await writable.write(text);
     await writable.close();
   } catch (err) {
-    try {
-      await writable.abort();
-    } catch (_) {
-      /* 流可能已关闭 */
-    }
+    try { await writable.abort(); } catch (_) {}
     throw err;
   }
-}
-async function initialiseShare() {
-  await ensureDir(rootHandle, [PLATFORM_DIR, RESOURCE_DIR]);
-  await ensureDir(rootHandle, [PLATFORM_DIR, FILE_DIR]);
-  await ensureDir(rootHandle, [PLATFORM_DIR, "recycle"]);
-  await refreshPublicIndex(false);
-  await refreshTrashIndex(rootHandle);
-}
-async function refreshPublicIndex(showToast = true) {
-  if (!rootHandle) throw new Error("尚未连接网盘");
-  const dir = await getDirByPath([PLATFORM_DIR, RESOURCE_DIR], true);
-  const records = [];
-  let corrupt = 0;
-  for await (const entry of dir.values()) {
-    if (entry.kind !== "file" || !entry.name.toLowerCase().endsWith(".json"))
-      continue;
-    try {
-      const file = await entry.getFile();
-      const data = JSON.parse(await file.text());
-      if (
-        data &&
-        data.id &&
-        data.sectionId &&
-        data.cat &&
-        data.name &&
-        Array.isArray(data.relativePath)
-      )
-        // 兼容旧版按章节顺序生成的 ID：只在内存中归一化，不改动原文件路径。
-        records.push({
-          ...data,
-          sectionId: normalizeSectionId(data.sectionId),
-          sectionIds:
-            Array.isArray(data.sectionIds) && data.sectionIds.length
-              ? data.sectionIds
-                  .map(normalizeSectionId)
-                  .filter((id) => id === EXAM_COLLECTION_ID || !!SEC_MAP[id])
-              : [normalizeSectionId(data.sectionId)],
-        });
-    } catch (err) {
-      corrupt++;
-      console.warn("跳过无法读取的索引文件：" + entry.name, err);
-    }
-  }
-  const deduped = new Map();
-  for (const rec of records) {
-    const prev = deduped.get(rec.id);
-    if (!prev || (rec.addedAt || 0) >= (prev.addedAt || 0)) {
-      deduped.set(rec.id, rec);
-    }
-  }
-  fileMeta = Array.from(deduped.values());
-  corruptedIndexCount = corrupt;
-  renderAll();
-  if (showToast)
-    toast(
-      `公共索引已刷新：${records.length} 个资源${corrupt ? `；${corrupt} 个索引损坏，请检查控制台` : ""}`,
-    );
-  return records.length;
-}
-async function refreshTrashIndex(baseHandle = rootHandle) {
-  trashRecords = [];
-  if (!baseHandle) return trashRecords;
-  const trashDir = await getDirByPathFrom(
-    baseHandle,
-    [PLATFORM_DIR, "recycle"],
-    true,
-  );
-  for await (const entry of trashDir.values()) {
-    if (entry.kind !== "file" || !entry.name.endsWith(".json")) continue;
-    try {
-      const data = JSON.parse(await (await entry.getFile()).text());
-      if (data?.record?.id && Array.isArray(data.record.relativePath))
-        trashRecords.push(data);
-    } catch (e) {
-      console.warn("回收站记录损坏：", entry.name, e);
-    }
-  }
-  return trashRecords;
 }
 async function moveFileBetweenDirs(root, fromPath, toPath) {
   const fromDir = await getDirByPathFrom(root, fromPath.slice(0, -1), false);
@@ -579,17 +407,68 @@ async function moveFileBetweenDirs(root, fromPath, toPath) {
   const file = await sourceHandle.getFile();
   const target = await toDir.getFileHandle(toPath.at(-1), { create: true });
   const writable = await target.createWritable();
-  try {
-    await writable.write(file);
-    await writable.close();
-  } catch (e) {
-    try {
-      await writable.abort();
-    } catch (_) {}
-    throw e;
-  }
+  try { await writable.write(file); await writable.close(); }
+  catch (e) { try { await writable.abort(); } catch (_) {} throw e; }
   await fromDir.removeEntry(fromPath.at(-1));
 }
+async function initialiseShare() {
+  await ensureDir(rootHandle, [PLATFORM_DIR, RESOURCE_DIR]);
+  await ensureDir(rootHandle, [PLATFORM_DIR, FILE_DIR]);
+  await ensureDir(rootHandle, [PLATFORM_DIR, RECYCLE_DIR]);
+  await refreshPublicIndex(false);
+  await refreshTrashIndex(rootHandle);
+}
+
+/* ==================== 索引读取 / 修复 ==================== */
+async function refreshPublicIndex(showToast = true) {
+  if (!rootHandle) throw new Error("尚未连接网盘");
+  const dir = await getDirByPath([PLATFORM_DIR, RESOURCE_DIR], true);
+  const records = [];
+  let corrupt = 0;
+  for await (const entry of dir.values()) {
+    if (entry.kind !== "file" || !entry.name.toLowerCase().endsWith(".json")) continue;
+    try {
+      const data = JSON.parse(await (await entry.getFile()).text());
+      if (data && data.id && data.sectionId && data.cat && data.name && Array.isArray(data.relativePath)) {
+        const normalizedPrimary = normalizeSectionId(data.sectionId);
+        const rawIds = Array.isArray(data.sectionIds) && data.sectionIds.length ? data.sectionIds : [normalizedPrimary];
+        const cleanIds = rawIds.map(normalizeSectionId).filter((id) => id === EXAM_COLLECTION_ID || !!SEC_MAP[id]);
+        records.push({
+          ...data,
+          sectionId: normalizedPrimary,
+          sectionIds: cleanIds.length ? [...new Set(cleanIds)] : [normalizedPrimary],
+        });
+      }
+    } catch (err) {
+      corrupt++;
+      console.warn("跳过无法读取的索引文件：" + entry.name, err);
+    }
+  }
+  const deduped = new Map();
+  for (const rec of records) {
+    const prev = deduped.get(rec.id);
+    if (!prev || (rec.addedAt || 0) >= (prev.addedAt || 0)) deduped.set(rec.id, rec);
+  }
+  fileMeta = Array.from(deduped.values());
+  corruptedIndexCount = corrupt;
+  renderAll();
+  if (showToast) toast(`公共索引已刷新：${fileMeta.length} 个资源${corrupt ? `；${corrupt} 个索引损坏，请检查控制台` : ""}`);
+  return fileMeta.length;
+}
+async function refreshTrashIndex(baseHandle = rootHandle) {
+  trashRecords = [];
+  if (!baseHandle) return trashRecords;
+  const trashDir = await getDirByPathFrom(baseHandle, [PLATFORM_DIR, RECYCLE_DIR], true);
+  for await (const entry of trashDir.values()) {
+    if (entry.kind !== "file" || !entry.name.endsWith(".json")) continue;
+    try {
+      const data = JSON.parse(await (await entry.getFile()).text());
+      if (data?.record?.id && Array.isArray(data.record.relativePath)) trashRecords.push(data);
+    } catch (e) { console.warn("回收站记录损坏：", entry.name, e); }
+  }
+  return trashRecords;
+}
+
 function showProgress(title, current, total, detail = "") {
   let panel = document.getElementById("taskProgress");
   if (!panel) {
@@ -603,54 +482,34 @@ function showProgress(title, current, total, detail = "") {
   panel.hidden = false;
 }
 function escapeHtml(value) {
-  return String(value).replace(
-    /[&<>"']/g,
-    (ch) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        ch
-      ],
-  );
+  return String(value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 }
+
+/* ==================== 批量管理、回收站与多章节关联 ==================== */
 function setBatchMode(enabled) {
   batchMode = enabled;
   selectedResourceIds.clear();
   document.body.classList.toggle("batch-mode", enabled);
   $("btnBatch").textContent = enabled ? "完成选择" : "批量管理";
-  document.querySelectorAll(".file-select").forEach((el) => {
-    el.checked = false;
-    el.disabled = !enabled;
-  });
   renderMain();
-  if (enabled) {
-    updateBatchBar();
-    toast("勾选资源后可批量移入回收站或关联章节");
-  } else updateBatchBar();
+  updateBatchBar();
+  if (enabled) toast("勾选资源后可批量移入回收站或关联章节");
 }
 async function batchDeleteSelected() {
   const records = fileMeta.filter((r) => selectedResourceIds.has(r.id));
-  if (!records.length) {
-    toast("请先勾选资源");
+  if (!records.length) { toast("请先勾选资源"); return; }
+  if (!(await askConfirm("批量移入回收站", "继续", `将 ${records.length} 个资源移入回收站，可稍后恢复。`, true))) return;
+  try {
+    await ensureConnectedForWrite();
+  } catch (e) {
+    toast("批量删除失败：" + (e.message || e));
     return;
   }
-  if (
-    !(await askConfirm(
-      "批量移入回收站",
-      "继续",
-      `将 ${records.length} 个资源移入回收站，可稍后恢复。`,
-      true,
-    ))
-  )
-    return;
-  await ensureConnectedForWrite();
   const operationRoot = rootHandle;
   let ok = 0;
   for (const rec of records) {
-    try {
-      await trashOneRecord(rec, operationRoot);
-      ok++;
-    } catch (e) {
-      console.error("移入回收站失败", rec, e);
-    }
+    try { await trashOneRecord(rec, operationRoot); ok++; }
+    catch (e) { console.error("移入回收站失败", rec, e); }
   }
   selectedResourceIds.clear();
   await refreshPublicIndex(false);
@@ -660,41 +519,19 @@ async function batchDeleteSelected() {
 }
 async function trashOneRecord(rec, operationRoot = rootHandle) {
   const safePath = validateResourceRecord(rec);
-  const trashDir = await getDirByPathFrom(
-    operationRoot,
-    [PLATFORM_DIR, "recycle"],
-    true,
-  );
+  const trashDir = await getDirByPathFrom(operationRoot, [PLATFORM_DIR, RECYCLE_DIR], true);
   const trashName = `${rec.id}__${safeFileName(rec.name)}`;
-  const trashPath = [PLATFORM_DIR, "recycle", trashName];
+  const trashPath = [PLATFORM_DIR, RECYCLE_DIR, trashName];
   await moveFileBetweenDirs(operationRoot, safePath, trashPath);
   try {
-    await writeTextFile(
-      trashDir,
-      `${rec.id}.json`,
-      JSON.stringify(
-        { record: rec, trashPath, deletedAt: Date.now() },
-        null,
-        2,
-      ),
-    );
+    await writeTextFile(trashDir, `${rec.id}.json`, JSON.stringify({ record: rec, trashPath, deletedAt: Date.now() }, null, 2));
   } catch (e) {
-    // 索引写入失败时尽力把真实文件放回原位，避免孤儿文件。
-    try {
-      await moveFileBetweenDirs(operationRoot, trashPath, safePath);
-    } catch (rollback) {
-      console.error("回收站回滚失败", rollback);
-    }
+    try { await moveFileBetweenDirs(operationRoot, trashPath, safePath); }
+    catch (rollback) { console.error("回收站回滚失败", rollback); }
     throw e;
   }
-  const indexDir = await getDirByPathFrom(
-    operationRoot,
-    [PLATFORM_DIR, RESOURCE_DIR],
-    false,
-  );
-  await indexDir.removeEntry(`${rec.id}.json`).catch((e) => {
-    if (e.name !== "NotFoundError") throw e;
-  });
+  const indexDir = await getDirByPathFrom(operationRoot, [PLATFORM_DIR, RESOURCE_DIR], false);
+  await indexDir.removeEntry(`${rec.id}.json`).catch((e) => { if (e.name !== "NotFoundError") throw e; });
 }
 function validateTrashEntry(item) {
   if (!item || !item.record) throw new Error("回收站记录无效");
@@ -704,7 +541,7 @@ function validateTrashEntry(item) {
     !Array.isArray(path) ||
     path.length !== 3 ||
     path[0] !== PLATFORM_DIR ||
-    path[1] !== "recycle" ||
+    path[1] !== RECYCLE_DIR ||
     typeof path[2] !== "string" ||
     !path[2] ||
     /[\\/]/.test(path[2]) ||
@@ -714,87 +551,109 @@ function validateTrashEntry(item) {
   }
   return path;
 }
-function openAssociationEditor(rec) {
+
+/* 统一支持单条或批量关联，避免弹窗状态覆写 */
+function openAssociationEditor(recordsInput) {
+  const records = Array.isArray(recordsInput) ? recordsInput : [recordsInput];
+  if (!records.length) return;
+  const isBatch = records.length > 1;
+  const current = new Set(
+    getSectionIdsOf(records[0]).filter((id) => id !== EXAM_COLLECTION_ID),
+  );
+
   const body = $("modalBody");
   body.replaceChildren();
-  const title = document.createElement("p");
-  title.textContent = `选择「${rec.name}」所属的教材小节（可多选）：`;
-  body.appendChild(title);
-  const current = new Set(
-    (Array.isArray(rec.sectionIds) ? rec.sectionIds : [rec.sectionId]).filter(
-      (id) => id !== EXAM_COLLECTION_ID,
-    ),
-  );
+
+  const desc = document.createElement("p");
+  desc.className = "association-desc";
+  desc.textContent = isBatch
+    ? `为所选的 ${records.length} 个资源统一设置所属教材小节（可多选）：`
+    : `选择「${records[0].name}」所属的教材小节（可多选）：`;
+  body.appendChild(desc);
+
+  const filterInput = document.createElement("input");
+  filterInput.type = "text";
+  filterInput.className = "association-filter";
+  filterInput.placeholder = "输入模块、章名或小节关键词快速筛选…";
+  body.appendChild(filterInput);
+
   const wrap = document.createElement("div");
   wrap.className = "association-list";
-  ALL_SECTIONS.forEach((sec) => {
+  const labels = ALL_SECTIONS.map((sec) => {
     const label = document.createElement("label");
     const cb = document.createElement("input");
     cb.type = "checkbox";
     cb.value = sec.id;
     cb.checked = current.has(sec.id);
-    label.append(
-      cb,
-      document.createTextNode(`${sec.mName} › ${sec.cTitle} › ${sec.title}`),
-    );
+    const text = `${sec.mName} › ${sec.cTitle} › ${sec.title}`;
+    label.dataset.search = text.toLowerCase();
+    label.append(cb, document.createTextNode(text));
     wrap.appendChild(label);
+    return label;
   });
   body.appendChild(wrap);
+
+  filterInput.oninput = () => {
+    const kw = filterInput.value.trim().toLowerCase();
+    labels.forEach((lbl) => {
+      lbl.style.display = !kw || lbl.dataset.search.includes(kw) ? "flex" : "none";
+    });
+  };
+
+  const actions = document.createElement("div");
+  actions.className = "association-actions";
   const save = document.createElement("button");
-  save.className = "btn-top association-save";
-  save.textContent = "保存关联";
+  save.className = "btn-top btn-primary";
+  save.textContent = isBatch ? `应用到 ${records.length} 个资源` : "保存关联";
   save.onclick = async () => {
     const ids = [...wrap.querySelectorAll("input:checked")].map((x) => x.value);
-    if (!ids.length) {
-      toast("至少保留一个教材小节");
-      return;
-    }
+    if (!ids.length) { toast("至少保留一个教材小节"); return; }
     try {
       await ensureConnectedForWrite();
-      const root = rootHandle;
-      const primaryId =
-        rec.sectionId === EXAM_COLLECTION_ID ? EXAM_COLLECTION_ID : ids[0];
-      const updated = {
-        ...rec,
-        sectionId: primaryId,
-        sectionIds:
-          rec.sectionId === EXAM_COLLECTION_ID
-            ? [EXAM_COLLECTION_ID, ...ids]
-            : ids,
-      };
-      const dir = await getDirByPathFrom(
-        root,
-        [PLATFORM_DIR, RESOURCE_DIR],
-        false,
-      );
-      await writeTextFile(
-        dir,
-        `${rec.id}.json`,
-        JSON.stringify(updated, null, 2),
-      );
-      fileMeta = fileMeta.map((x) => (x.id === rec.id ? updated : x));
+      const operationRoot = rootHandle;
+      const dir = await getDirByPathFrom(operationRoot, [PLATFORM_DIR, RESOURCE_DIR], false);
+      const updatedMap = new Map();
+      for (const rec of records) {
+        const primaryId = rec.sectionId === EXAM_COLLECTION_ID ? EXAM_COLLECTION_ID : ids[0];
+        const sectionIds = rec.sectionId === EXAM_COLLECTION_ID ? [EXAM_COLLECTION_ID, ...ids] : ids;
+        const updated = { ...rec, sectionId: primaryId, sectionIds };
+        await writeTextFile(dir, `${rec.id}.json`, JSON.stringify(updated, null, 2));
+        updatedMap.set(rec.id, updated);
+      }
+      fileMeta = fileMeta.map((x) => updatedMap.get(x.id) || x);
       closeModal();
+      if (isBatch) setBatchMode(false);
       renderAll();
-      toast("章节关联已更新");
+      toast(isBatch ? `已为 ${records.length} 个资源更新章节关联` : "章节关联已更新");
     } catch (e) {
-      toast("保存关联失败：" + e.message);
+      toast("保存关联失败：" + (e.message || e));
     }
   };
-  body.appendChild(save);
-  $("modalTitle").textContent = "多章节关联";
+  actions.appendChild(save);
+  body.appendChild(actions);
+
+  $("modalTitle").textContent = isBatch ? `批量关联章节（${records.length} 个资源）` : "多章节关联";
   $("modal").classList.add("show");
+  setTimeout(() => filterInput.focus(), 50);
 }
+
 async function openTrash() {
-  if (!rootHandle || connectionState !== "connected") {
-    toast("请先连接网盘");
+  if (!rootHandle || connectionState !== "connected") { toast("请先连接网盘"); return; }
+  try {
+    await refreshTrashIndex();
+  } catch (e) {
+    console.error("读取回收站失败", e);
+    toast("读取回收站失败：" + (e.message || e));
     return;
   }
-  await refreshTrashIndex();
   const body = $("modalBody");
   body.replaceChildren();
   if (!trashRecords.length) {
-    body.textContent = "回收站为空。";
-  } else
+    const empty = document.createElement("p");
+    empty.className = "association-desc";
+    empty.textContent = "回收站为空。";
+    body.appendChild(empty);
+  } else {
     trashRecords
       .sort((a, b) => (b.deletedAt || 0) - (a.deletedAt || 0))
       .forEach((item) => {
@@ -803,16 +662,16 @@ async function openTrash() {
         const info = document.createElement("span");
         info.textContent = `${item.record.name} · ${fmtTime(item.deletedAt)}`;
         const restore = document.createElement("button");
-        restore.className = "btn-top";
+        restore.className = "btn-top btn-primary";
         restore.textContent = "恢复";
         restore.onclick = async () => {
+          let moved = false;
           try {
             await ensureConnectedForWrite();
             const root = rootHandle;
             const trashPath = validateTrashEntry(item);
             const record = item.record;
             const dest = record.relativePath;
-            // 不覆盖同名目标：原始 UUID 文件名冲突时停止并提示。
             const destDir = await ensureDir(root, dest.slice(0, -1));
             try {
               await destDir.getFileHandle(dest.at(-1));
@@ -822,79 +681,51 @@ async function openTrash() {
               if (e.name !== "NotFoundError") throw e;
             }
             await moveFileBetweenDirs(root, trashPath, dest);
-            const idx = await getDirByPathFrom(
-              root,
-              [PLATFORM_DIR, RESOURCE_DIR],
-              true,
-            );
-            await writeTextFile(
-              idx,
-              `${record.id}.json`,
-              JSON.stringify(record, null, 2),
-            );
-            const tr = await getDirByPathFrom(
-              root,
-              [PLATFORM_DIR, "recycle"],
-              false,
-            );
-            await tr.removeEntry(`${record.id}.json`);
+            moved = true;
+            const idx = await getDirByPathFrom(root, [PLATFORM_DIR, RESOURCE_DIR], true);
+            await writeTextFile(idx, `${record.id}.json`, JSON.stringify(record, null, 2));
+            const tr = await getDirByPathFrom(root, [PLATFORM_DIR, RECYCLE_DIR], false);
+            await tr.removeEntry(`${record.id}.json`).catch((e) => {
+              if (e.name !== "NotFoundError") console.warn("清理回收站索引失败", e);
+            });
             await refreshPublicIndex(false);
-            await refreshTrashIndex();
+            await refreshTrashIndex(root);
             renderAll();
             openTrash();
             toast("资源已恢复");
           } catch (e) {
-            toast("恢复失败：" + e.message);
+            toast((moved ? "文件已移回原位，但索引同步异常：" : "恢复失败：") + (e.message || e));
           }
         };
         const remove = document.createElement("button");
-        remove.className = "btn-top danger-btn";
+        remove.className = "btn-top btn-danger";
         remove.textContent = "永久删除";
         remove.onclick = async () => {
-          if (
-            !(await askConfirm(
-              "永久删除",
-              "删除",
-              `「${item.record.name}」将无法恢复。`,
-              true,
-            ))
-          )
-            return;
+          if (!(await askConfirm("永久删除", "删除", `「${item.record.name}」将无法恢复。`, true))) return;
           try {
             await ensureConnectedForWrite();
             const root = rootHandle;
             const trashPath = validateTrashEntry(item);
-            const d = await getDirByPathFrom(
-              root,
-              trashPath.slice(0, -1),
-              false,
-            );
-            await d.removeEntry(trashPath.at(-1));
-            const tr = await getDirByPathFrom(
-              root,
-              [PLATFORM_DIR, "recycle"],
-              false,
-            );
-            await tr.removeEntry(`${item.record.id}.json`);
-            await refreshTrashIndex();
+            const d = await getDirByPathFrom(root, trashPath.slice(0, -1), false);
+            await d.removeEntry(trashPath.at(-1)).catch((e) => { if (e.name !== "NotFoundError") throw e; });
+            const tr = await getDirByPathFrom(root, [PLATFORM_DIR, RECYCLE_DIR], false);
+            await tr.removeEntry(`${item.record.id}.json`).catch((e) => { if (e.name !== "NotFoundError") throw e; });
+            await refreshTrashIndex(root);
             openTrash();
             toast("已永久删除");
-          } catch (e) {
-            toast("删除失败：" + e.message);
-          }
+          } catch (e) { toast("删除失败：" + (e.message || e)); }
         };
         row.append(info, restore, remove);
         body.appendChild(row);
       });
+  }
   $("modalTitle").textContent = `回收站（${trashRecords.length}）`;
   $("modal").classList.add("show");
 }
 
+/* ==================== 校验与工具 ==================== */
 function safeFileName(name) {
-  const cleaned = String(name)
-    .replace(/[\\/:*?"<>|]/g, "_")
-    .replace(/[. ]+$/, "")
-    .trim();
+  const cleaned = String(name).replace(/[\\/:*?"<>|]/g, "_").replace(/[. ]+$/, "").trim();
   return (cleaned || "未命名文件").slice(0, 150);
 }
 function makeId() {
@@ -906,33 +737,15 @@ function validateResourceRecord(record) {
   if (!record || typeof record !== "object" || typeof record.id !== "string")
     throw new Error("资源记录无效");
   const path = record.relativePath;
-  if (
-    !Array.isArray(path) ||
-    path.length !== 5 ||
-    path.some(
-      (x) =>
-        typeof x !== "string" ||
-        !x ||
-        x === "." ||
-        x === ".." ||
-        /[\\/]/.test(x),
-    )
-  )
+  if (!Array.isArray(path) || path.length !== 5 || path.some((x) => typeof x !== "string" || !x || x === "." || x === ".." || /[\\/]/.test(x)))
     throw new Error("资源路径不符合平台目录规范，已阻止访问");
   if (path[0] !== PLATFORM_DIR || path[1] !== FILE_DIR)
     throw new Error("资源路径超出平台文件目录，已阻止访问");
   const sid = normalizeSectionId(path[2]);
-  if (!(sid === EXAM_COLLECTION_ID || SEC_MAP[sid]))
-    throw new Error("资源所属章节无效");
-  if (
-    !(
-      CATS.some((x) => x.key === path[3]) ||
-      EXAM_CATS.some((x) => x.key === path[3])
-    )
-  )
+  if (!(sid === EXAM_COLLECTION_ID || SEC_MAP[sid])) throw new Error("资源所属章节无效");
+  if (!(CATS.some((x) => x.key === path[3]) || EXAM_CATS.some((x) => x.key === path[3])))
     throw new Error("资源类别无效");
-  if (!path[4].startsWith(record.id + "__"))
-    throw new Error("文件名与资源 ID 不匹配");
+  if (!path[4].startsWith(record.id + "__")) throw new Error("文件名与资源 ID 不匹配");
   return path;
 }
 async function resolveFileHandle(record, baseHandle = rootHandle) {
@@ -941,39 +754,32 @@ async function resolveFileHandle(record, baseHandle = rootHandle) {
   const dir = await getDirByPathFrom(baseHandle, path.slice(0, -1), false);
   return dir.getFileHandle(path.at(-1));
 }
-
 function pathKey(parts) {
   return JSON.stringify(parts.map((part) => String(part)));
 }
 async function collectFilesRecursive(dirHandle, prefix = [], output = []) {
   for await (const entry of dirHandle.values()) {
-    if (entry.kind === "directory") {
-      await collectFilesRecursive(entry, [...prefix, entry.name], output);
-    } else if (entry.kind === "file") {
-      output.push({ relativePath: [...prefix, entry.name], handle: entry });
-    }
+    if (entry.kind === "directory") await collectFilesRecursive(entry, [...prefix, entry.name], output);
+    else if (entry.kind === "file") output.push({ relativePath: [...prefix, entry.name], handle: entry });
   }
   return output;
 }
 function inferRecordFromPath(relativePath, file) {
-  // 当前平台上传结构固定为：files/<sectionId>/<category>/<uuid>__<原文件名>
   if (relativePath.length !== 3) return null;
   const [storedSectionId, cat, storedName] = relativePath;
   const sectionId = normalizeSectionId(storedSectionId);
   const validSection = sectionId === EXAM_COLLECTION_ID || !!SEC_MAP[sectionId];
-  const validCategory =
-    CATS.some((item) => item.key === cat) ||
-    EXAM_CATS.some((item) => item.key === cat);
+  const validCategory = CATS.some((item) => item.key === cat) || EXAM_CATS.some((item) => item.key === cat);
   if (!validSection || !validCategory) return null;
 
   const separator = storedName.indexOf("__");
   const storedId = separator > 0 ? storedName.slice(0, separator) : makeId();
-  const originalName =
-    separator > 0 ? storedName.slice(separator + 2) : storedName;
+  const originalName = separator > 0 ? storedName.slice(separator + 2) : storedName;
   return {
     id: storedId,
     key: storedId,
     sectionId,
+    sectionIds: [sectionId],
     cat,
     name: originalName || storedName,
     size: file.size,
@@ -983,19 +789,11 @@ function inferRecordFromPath(relativePath, file) {
   };
 }
 const IGNORED_SYSTEM_FILES = new Set(["thumbs.db", "desktop.ini", ".ds_store"]);
-
 function isIgnoredSystemFile(relativePath) {
   const name = String(relativePath.at(-1) || "").toLowerCase();
-  if (IGNORED_SYSTEM_FILES.has(name)) return true;
-  if (
-    name.startsWith("~$") ||
-    name.endsWith(".tmp") ||
-    name.endsWith(".crdownload")
-  ) {
-    return true;
-  }
-  return false;
+  return IGNORED_SYSTEM_FILES.has(name) || name.startsWith("~$") || name.endsWith(".tmp") || name.endsWith(".crdownload");
 }
+
 async function checkAndRepairIndex() {
   if (!rootHandle || connectionState !== "connected") {
     toast("请先连接或恢复网盘");
@@ -1003,29 +801,20 @@ async function checkAndRepairIndex() {
   }
   try {
     await ensureConnectedForWrite();
+    const operationRoot = rootHandle; // 修复原 V2.0 未定义 operationRoot 的 Bug
     await refreshPublicIndex(false);
-    const filesRoot = await getDirByPath([PLATFORM_DIR, FILE_DIR], false);
+    const filesRoot = await getDirByPathFrom(operationRoot, [PLATFORM_DIR, FILE_DIR], false);
     const actualFiles = await collectFilesRecursive(filesRoot);
-    const actualPathSet = new Set(
-      actualFiles.map((f) => pathKey(f.relativePath)),
-    );
+    const actualPathSet = new Set(actualFiles.map((f) => pathKey(f.relativePath)));
     const indexedPathSet = new Set(
       fileMeta
-        .filter(
-          (record) =>
-            Array.isArray(record.relativePath) &&
-            record.relativePath.length >= 3,
-        )
+        .filter((record) => Array.isArray(record.relativePath) && record.relativePath.length >= 3)
         .map((record) => pathKey(record.relativePath.slice(2))),
     );
     const missingRecords = fileMeta.filter(
-      (record) =>
-        !Array.isArray(record.relativePath) ||
-        !actualPathSet.has(pathKey(record.relativePath.slice(2))),
+      (record) => !Array.isArray(record.relativePath) || !actualPathSet.has(pathKey(record.relativePath.slice(2))),
     );
-    const unindexedFiles = actualFiles.filter(
-      (file) => !indexedPathSet.has(pathKey(file.relativePath)),
-    );
+    const unindexedFiles = actualFiles.filter((file) => !indexedPathSet.has(pathKey(file.relativePath)));
     const recoverable = [];
     const unsupported = [];
 
@@ -1034,34 +823,23 @@ async function checkAndRepairIndex() {
       try {
         const file = await item.handle.getFile();
         const record = inferRecordFromPath(item.relativePath, file);
-        if (
-          record &&
-          (!fileMeta.some((existing) => existing.id === record.id) ||
-            missingRecords.some((missing) => missing.id === record.id))
-        ) {
+        if (record && (!fileMeta.some((existing) => existing.id === record.id) || missingRecords.some((missing) => missing.id === record.id))) {
           recoverable.push(record);
         } else {
           unsupported.push(item.relativePath.join("/"));
         }
-      } catch (e) {
+      } catch (_) {
         unsupported.push(item.relativePath.join("/") + "（无法读取）");
       }
     }
 
-    if (
-      !missingRecords.length &&
-      !recoverable.length &&
-      !unsupported.length &&
-      !corruptedIndexCount
-    ) {
+    if (!missingRecords.length && !recoverable.length && !unsupported.length && !corruptedIndexCount) {
       toast(`索引检查完成：${fileMeta.length} 条记录全部正常`);
       return;
     }
 
     const previewUnsupported = unsupported.slice(0, 5).map((p) => `  - ${p}`);
-    if (unsupported.length > 5) {
-      previewUnsupported.push(`  - ...还有 ${unsupported.length - 5} 项`);
-    }
+    if (unsupported.length > 5) previewUnsupported.push(`  - ...还有 ${unsupported.length - 5} 项`);
     const summary = [
       `已登记但实际文件不存在：${missingRecords.length} 条`,
       `实际文件存在但缺少索引：${unindexedFiles.length} 个（其中可自动补建 ${recoverable.length} 个）`,
@@ -1072,47 +850,23 @@ async function checkAndRepairIndex() {
     ].join("\n");
 
     const ok = await askConfirm("公共索引检查结果", "修复索引", summary, false);
-    if (!ok) {
-      toast("已取消索引修复，没有修改网盘内容");
-      return;
-    }
+    if (!ok) { toast("已取消索引修复，没有修改网盘内容"); return; }
 
-    const indexDir = await getDirByPathFrom(
-      operationRoot,
-      [PLATFORM_DIR, RESOURCE_DIR],
-      true,
-    );
+    const indexDir = await getDirByPathFrom(operationRoot, [PLATFORM_DIR, RESOURCE_DIR], true);
     let repaired = 0;
     let failed = 0;
     for (const record of recoverable) {
-      try {
-        await writeTextFile(
-          indexDir,
-          `${record.id}.json`,
-          JSON.stringify(record, null, 2),
-        );
-        repaired++;
-      } catch (e) {
-        failed++;
-        console.error("补建索引失败", record, e);
-      }
+      try { await writeTextFile(indexDir, `${record.id}.json`, JSON.stringify(record, null, 2)); repaired++; }
+      catch (e) { failed++; console.error("补建索引失败", record, e); }
     }
     for (const record of missingRecords) {
-      try {
-        await indexDir.removeEntry(`${record.id || record.key}.json`);
-        repaired++;
-      } catch (e) {
-        failed++;
-        console.error("清理失效索引失败", record, e);
-      }
+      try { await indexDir.removeEntry(`${record.id || record.key}.json`); repaired++; }
+      catch (e) { failed++; console.error("清理失效索引失败", record, e); }
     }
     await refreshPublicIndex(false);
     renderAll();
-    toast(
-      `索引修复完成：处理 ${repaired} 项，失败 ${failed} 项；另有 ${unsupported.length} 项需人工检查`,
-    );
-    if (unsupported.length)
-      console.warn("无法自动识别的无索引文件：", unsupported);
+    toast(`索引修复完成：处理 ${repaired} 项，失败 ${failed} 项；另有 ${unsupported.length} 项需人工检查`);
+    if (unsupported.length) console.warn("无法自动识别的无索引文件：", unsupported);
   } catch (e) {
     console.error("索引检查失败", e);
     toast("索引检查失败：" + (e.message || e));
@@ -1122,16 +876,62 @@ async function checkAndRepairIndex() {
 /* ==================== 全局状态 ==================== */
 let curModId = "bx1";
 let curSecId = secId("bx1", 0, 0);
-let openChapters = new Set(); // 已展开的章 key："mId:ci"
+let openChapters = new Set();
 let searchQ = "";
 function expandAllCurrentModule() {
-  CURRICULUM.find((m) => m.id === curModId).chapters.forEach((_, ci) =>
-    openChapters.add(curModId + ":" + ci),
-  );
+  CURRICULUM.find((m) => m.id === curModId).chapters.forEach((_, ci) => openChapters.add(curModId + ":" + ci));
 }
 
-/* ==================== 工具 ==================== */
+/* ==================== DOM 工具 ==================== */
 const $ = (id) => document.getElementById(id);
+function isNarrowSidebarMode() {
+  return window.matchMedia("(max-width: 760px)").matches;
+}
+function syncSidebarToggleUI() {
+  const button = $("btnMenuToggle");
+  const sidebar = $("sidebar");
+  const app = $("app");
+  if (!button || !sidebar || !app) return;
+
+  // 手机端控制抽屉开合；桌面端控制侧栏显隐。
+  const expanded = isNarrowSidebarMode()
+    ? sidebar.classList.contains("open")
+    : !app.classList.contains("sidebar-collapsed");
+  button.setAttribute("aria-expanded", String(expanded));
+  button.setAttribute("aria-label", expanded ? "收起目录" : "展开目录");
+  button.title = expanded ? "收起目录" : "展开目录";
+}
+function closeMobileSidebar() {
+  $("sidebar")?.classList.remove("open");
+  $("sidebarBackdrop")?.classList.remove("show");
+  syncSidebarToggleUI();
+}
+function toggleMobileSidebar() {
+  const sidebar = $("sidebar");
+  const backdrop = $("sidebarBackdrop");
+  if (!sidebar || !backdrop) return;
+  const open = !sidebar.classList.contains("open");
+  sidebar.classList.toggle("open", open);
+  backdrop.classList.toggle("show", open);
+  syncSidebarToggleUI();
+}
+function toggleSidebar() {
+  if (isNarrowSidebarMode()) {
+    toggleMobileSidebar();
+    return;
+  }
+  $("app")?.classList.toggle("sidebar-collapsed");
+  syncSidebarToggleUI();
+}
+function handleSidebarBreakpointChange() {
+  // 切换设备布局时清理另一种布局留下的状态，避免侧栏被旧 class 锁住。
+  if (isNarrowSidebarMode()) {
+    $("app")?.classList.remove("sidebar-collapsed");
+  } else {
+    closeMobileSidebar();
+  }
+  syncSidebarToggleUI();
+}
 function fmtSize(n) {
   if (n < 1024) return n + " B";
   if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
@@ -1144,19 +944,14 @@ function fmtTime(ts) {
 }
 function extOf(name) {
   const i = name.lastIndexOf(".");
-  return i < 0
-    ? "FILE"
-    : name
-        .slice(i + 1)
-        .toUpperCase()
-        .slice(0, 4);
+  return i < 0 ? "FILE" : name.slice(i + 1).toUpperCase().slice(0, 4);
 }
 function toast(msg) {
   const t = $("toast");
   t.textContent = msg;
   t.classList.add("show");
   clearTimeout(t._t);
-  t._t = setTimeout(() => t.classList.remove("show"), 2200);
+  t._t = setTimeout(() => t.classList.remove("show"), 2400);
 }
 function cloneTemplate(id) {
   const template = $("templateHost")?.querySelector(`#${id}`);
@@ -1164,8 +959,7 @@ function cloneTemplate(id) {
   return template.content.cloneNode(true);
 }
 function templateElement(id) {
-  const fragment = cloneTemplate(id);
-  const element = fragment.firstElementChild;
+  const element = cloneTemplate(id).firstElementChild;
   if (!element) throw new Error(`界面模板没有根元素：${id}`);
   return element;
 }
@@ -1178,30 +972,14 @@ function svg(iconName, cls = "") {
   return icon;
 }
 function loadTemplates() {
-  // 所有动态界面模板直接放在 index.html 的隐藏 templateHost 中，
-  // 不再通过 fetch 请求 templates.html，避免额外网络请求和路径问题。
   const templateHost = $("templateHost");
   if (!templateHost) throw new Error("缺少模板容器：templateHost");
-
-  const requiredTemplates = [
-    "tpl-site-footer",
-    "tpl-mod-card",
-    "tpl-section-main",
-    "tpl-exam-main",
-  ];
-  const missing = requiredTemplates.filter(
-    (id) => !templateHost.querySelector(`#${id}`),
-  );
-  if (missing.length) {
-    throw new Error(`index.html 缺少界面模板：${missing.join(", ")}`);
-  }
-
+  const required = ["tpl-site-footer", "tpl-mod-card", "tpl-section-main", "tpl-exam-main"];
+  const missing = required.filter((id) => !templateHost.querySelector(`#${id}`));
+  if (missing.length) throw new Error(`index.html 缺少界面模板：${missing.join(", ")}`);
   const welcomeShell = document.querySelector(".welcome-shell");
-  if (welcomeShell && !welcomeShell.querySelector(":scope > .site-footer")) {
-    appendSiteFooter(welcomeShell);
-  }
+  if (welcomeShell && !welcomeShell.querySelector(":scope > .site-footer")) appendSiteFooter(welcomeShell);
 }
-
 function askConfirm(title, yesText, msg, danger) {
   return new Promise((res) => {
     $("confirmTitle").textContent = title;
@@ -1222,25 +1000,22 @@ function askConfirm(title, yesText, msg, danger) {
     $("confirmMask")._done = done;
     yes.onclick = () => done(true);
     $("confirmNo").onclick = () => done(false);
-    $("confirmMask").onclick = (e) => {
-      if (e.target === $("confirmMask")) done(false);
-    };
+    $("confirmMask").onclick = (e) => { if (e.target === $("confirmMask")) done(false); };
   });
 }
 
-/* ==================== 渲染：模块卡片 ==================== */
+/* ==================== 渲染：模块卡片 / 目录 / 搜索 ==================== */
 function renderModGrid() {
   const grid = $("modGrid");
   grid.replaceChildren();
   CURRICULUM.forEach((m) => {
     const card = templateElement("tpl-mod-card");
     const count = m.chapters.reduce((a, c) => a + c.sections.length, 0);
-    card.classList.toggle("active", m.id === curModId);
+    card.classList.toggle("active", m.id === curModId && curSecId !== EXAM_COLLECTION_ID);
     card.style.setProperty("--mc", m.color);
     card.dataset.m = m.id;
     card.querySelector(".mname").appendChild(document.createTextNode(m.name));
-    card.querySelector('[data-field="chapterCount"]').textContent =
-      m.chapters.length;
+    card.querySelector('[data-field="chapterCount"]').textContent = m.chapters.length;
     card.querySelector('[data-field="sectionCount"]').textContent = count;
     card.onclick = () => {
       flushText();
@@ -1255,10 +1030,31 @@ function renderModGrid() {
     grid.appendChild(card);
   });
 }
-/* ==================== 渲染：目录树 / 搜索结果 ==================== */
+function updateToggleAllButton() {
+  const button = $("btnToggleAll");
+  const m = CURRICULUM.find((x) => x.id === curModId);
+  if (!button || !m) return;
+
+  const searching = Boolean(searchQ.trim());
+  button.disabled = searching;
+  if (searching) {
+    button.textContent = "搜索中不可展开";
+    button.title = "清空搜索后可展开或收起章节";
+    button.setAttribute("aria-expanded", "false");
+    return;
+  }
+
+  const allOpen = m.chapters.length > 0 && m.chapters.every((_, ci) =>
+    openChapters.has(`${m.id}:${ci}`),
+  );
+  button.textContent = allOpen ? "全部收起" : "全部展开";
+  button.title = allOpen ? "收起当前教材的全部章节" : "展开当前教材的全部章节";
+  button.setAttribute("aria-expanded", String(allOpen));
+}
 function renderTOC() {
   if (searchQ.trim()) {
     renderSearch();
+    updateToggleAllButton();
     return;
   }
   const m = CURRICULUM.find((x) => x.id === curModId);
@@ -1275,11 +1071,10 @@ function renderTOC() {
     const sections = chapterNode.querySelector(".sections");
     head.classList.toggle("open", isOpen);
     head.dataset.ch = key;
+    head.setAttribute("aria-expanded", String(isOpen));
     head.prepend(svg("chevron", "arrow"));
-    chapterNode.querySelector('[data-field="title"]').textContent =
-      chapter.title;
-    chapterNode.querySelector('[data-field="count"]').textContent =
-      `${chapter.sections.length}节`;
+    chapterNode.querySelector('[data-field="title"]').textContent = chapter.title;
+    chapterNode.querySelector('[data-field="count"]').textContent = `${chapter.sections.length}节`;
     sections.classList.toggle("open", isOpen);
 
     chapter.sections.forEach((sectionTitle, si) => {
@@ -1309,10 +1104,17 @@ function renderTOC() {
       sections.appendChild(item);
     });
 
-    head.onclick = () => {
+    const toggleChapter = () => {
       if (openChapters.has(key)) openChapters.delete(key);
       else openChapters.add(key);
       renderTOC();
+    };
+    head.onclick = toggleChapter;
+    head.onkeydown = (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        toggleChapter();
+      }
     };
     list.appendChild(chapterNode);
   });
@@ -1332,6 +1134,7 @@ function renderTOC() {
   examEntry.onclick = selectExamCollection;
   list.appendChild(examEntry);
   toc.appendChild(list);
+  updateToggleAllButton();
   updateFooterStat();
 }
 function selectExamCollection() {
@@ -1341,6 +1144,7 @@ function selectExamCollection() {
   renderTOC();
   renderMain();
   $("main").scrollTop = 0;
+  closeMobileSidebar();
 }
 function renderSearch() {
   const q = searchQ.trim().toLowerCase();
@@ -1349,28 +1153,17 @@ function renderSearch() {
   );
   const fileHits = fileMeta
     .filter((file) => {
-      const primaryId =
-        Array.isArray(file.sectionIds) && file.sectionIds.length
-          ? file.sectionIds[0]
-          : file.sectionId;
-      const section = SEC_MAP[normalizeSectionId(primaryId)];
-      const ids =
-        Array.isArray(file.sectionIds) && file.sectionIds.length
-          ? file.sectionIds
-          : [file.sectionId];
+      const ids = getSectionIdsOf(file);
       const sectionText = ids
         .map((id) => {
           const sec = SEC_MAP[normalizeSectionId(id)];
           return sec ? `${sec.mName} ${sec.cTitle} ${sec.title}` : "试卷合集";
         })
         .join(" ");
-      return `${file.name} ${file.cat} ${sectionText} ${file.type || ""}`
-        .toLowerCase()
-        .includes(q);
+      return `${file.name} ${file.cat} ${sectionText} ${file.type || ""}`.toLowerCase().includes(q);
     })
     .slice(0, 100);
-  $("tocHeadTitle").textContent =
-    `搜索结果（${hits.length} 个章节 · ${fileHits.length} 个资源）`;
+  $("tocHeadTitle").textContent = `搜索结果（${hits.length} 个章节 · ${fileHits.length} 个资源）`;
   const toc = $("toc");
   toc.replaceChildren();
   if (!hits.length && !fileHits.length) {
@@ -1385,15 +1178,13 @@ function renderSearch() {
     hits.forEach((section) => {
       const item = templateElement("tpl-search-item");
       item.dataset.sid = section.id;
-      item.querySelector('[data-field="path"]').textContent =
-        `${section.mName} › ${section.cTitle}`;
+      item.querySelector('[data-field="path"]').textContent = `${section.mName} › ${section.cTitle}`;
       item.querySelector('[data-field="title"]').textContent = section.title;
       item.onclick = () => {
         curModId = section.mId;
         openChapters = new Set();
         expandAllCurrentModule();
         selectSection(section.id);
-        renderModGrid();
       };
       toc.appendChild(item);
     });
@@ -1401,62 +1192,52 @@ function renderSearch() {
   if (fileHits.length) {
     const heading = document.createElement("div");
     heading.className = "search-group-title";
-    heading.textContent = `共享资源（最多显示100条）`;
+    heading.textContent = "共享资源（最多显示100条）";
     toc.appendChild(heading);
     fileHits.forEach((file) => {
       const item = templateElement("tpl-search-item");
-      const primaryId =
-        Array.isArray(file.sectionIds) && file.sectionIds.length
-          ? file.sectionIds[0]
-          : file.sectionId;
+      const primaryId = getSectionIdsOf(file)[0];
       const section = SEC_MAP[normalizeSectionId(primaryId)];
       item.querySelector('[data-field="path"]').textContent =
         `${section ? `${section.mName} › ${section.cTitle} › ${section.title}` : "试卷合集"} · ${file.cat}`;
       item.querySelector('[data-field="title"]').textContent = file.name;
       item.onclick = () => {
-        if (section) {
-          curModId = section.mId;
-          selectSection(section.id);
-          renderModGrid();
-        } else {
-          curSecId = EXAM_COLLECTION_ID;
-          renderMain();
-        }
+        if (section) selectSection(section.id);
+        else selectExamCollection(); // 修复原 V2.0 试卷合集跳转时侧边栏未同步的 Bug
         handleFileAct("preview", file.id);
       };
       toc.appendChild(item);
     });
   }
 }
-
 function updateFooterStat() {
-  const filled = ALL_SECTIONS.filter(
-    (s) => fileCountOf(s.id) || hasNoteOf(s.id),
-  ).length;
+  const filled = ALL_SECTIONS.filter((s) => fileCountOf(s.id) || hasNoteOf(s.id)).length;
   $("footerStat").textContent =
     `共 ${ALL_SECTIONS.length} 节 · 已积累资料 ${filled} 节 · 文件 ${fileMeta.length} 个${examFileCount() ? ` · 试卷 ${examFileCount()} 份` : ""}`;
 }
 function selectSection(sid) {
-  // 先保存当前正在编辑的文本
   flushText();
   curSecId = sid;
   const s = SEC_MAP[sid];
-  curModId = s.mId;
-  openChapters.add(curModId + ":" + s.cIdx);
+  if (s) {
+    curModId = s.mId;
+    openChapters.add(curModId + ":" + s.cIdx);
+  }
   renderModGrid();
   renderTOC();
   renderMain();
   $("main").scrollTop = 0;
+  closeMobileSidebar();
 }
 
 /* ==================== 渲染：主工作区 ==================== */
 let textTimer = null;
 function flushText() {
-  const m = $("mistakesArea"),
-    r = $("reflectionArea");
+  const m = $("mistakesArea");
+  const r = $("reflectionArea");
   if (!m || !r) return;
-  const sid = curSecId,
-    old = getText(sid);
+  const sid = curSecId;
+  const old = getText(sid);
   if (old.mistakes !== m.value || old.reflection !== r.value) {
     setText(sid, { ...old, mistakes: m.value, reflection: r.value });
     renderTOC();
@@ -1465,33 +1246,22 @@ function flushText() {
 }
 function scheduleTextSave() {
   const st = $("saveState");
-  if (st) {
-    st.className = "save-state";
-    st.textContent = "保存中…";
-  }
+  if (st) { st.className = "save-state"; st.textContent = "保存中…"; }
   clearTimeout(textTimer);
   textTimer = setTimeout(() => {
     flushText();
     const st2 = $("saveState");
-    if (st2) {
-      st2.className = "save-state saved";
-      st2.textContent = "✓ 已自动保存 " + fmtTime(Date.now());
-    }
+    if (st2) { st2.className = "save-state saved"; st2.textContent = "✓ 已自动保存 " + fmtTime(Date.now()); }
   }, 450);
 }
 function renderMain() {
-  if (curSecId === EXAM_COLLECTION_ID) {
-    renderExamCollection();
-    return;
-  }
+  if (curSecId === EXAM_COLLECTION_ID) { renderExamCollection(); return; }
   const section = SEC_MAP[curSecId];
   const fc = fileCountOf(section.id);
   const notes = hasNoteOf(section.id);
   const totalDim = CATS.length + 2;
   let done = 0;
-  CATS.forEach((category) => {
-    if (filesOf(section.id, category.key).length) done++;
-  });
+  CATS.forEach((category) => { if (filesOf(section.id, category.key).length) done++; });
   const textRecord = getText(section.id);
   if (textRecord.mistakes && textRecord.mistakes.trim()) done++;
   if (textRecord.reflection && textRecord.reflection.trim()) done++;
@@ -1507,80 +1277,52 @@ function renderMain() {
   field("moduleTag").before(document.createTextNode(section.title));
   field("moduleTag").style.setProperty("--mc", section.color);
   field("progressRing").setAttribute("stroke", section.color);
-  field("progressRing").setAttribute(
-    "stroke-dasharray",
-    `${((pct / 100) * 100.53).toFixed(1)} 100.53`,
-  );
+  field("progressRing").setAttribute("stroke-dasharray", `${((pct / 100) * 100.53).toFixed(1)} 100.53`);
   field("progressText").setAttribute("fill", section.color);
   field("progressText").textContent = `${pct}%`;
-  field("progressSummary").textContent =
-    `${done}/${totalDim} 项已填充 · ${fc} 个文件${notes ? " · 有教学记录" : ""}`;
+  field("progressSummary").textContent = `${done}/${totalDim} 项已填充 · ${fc} 个文件${notes ? " · 有教学记录" : ""}`;
 
   const cards = main.querySelector('[data-slot="cards"]');
-  CATS.forEach((category) =>
-    cards.appendChild(createUploadCard(section.id, category)),
-  );
+  CATS.forEach((category) => cards.appendChild(createUploadCard(section.id, category)));
 
   $("mistakesArea").value = textRecord.mistakes || "";
   $("reflectionArea").value = textRecord.reflection || "";
   $("mistakesArea").oninput = scheduleTextSave;
   $("reflectionArea").oninput = scheduleTextSave;
-  const savedTip = textRecord.updatedAt
-    ? "✓ 上次编辑 " + fmtTime(textRecord.updatedAt)
-    : "尚未填写";
-  $("saveState").textContent = savedTip;
+  $("saveState").textContent = textRecord.updatedAt ? "✓ 上次编辑 " + fmtTime(textRecord.updatedAt) : "尚未填写";
   if (textRecord.updatedAt) $("saveState").className = "save-state saved";
   $("saveState2").textContent = "自动保存在本机浏览器";
 
   CATS.forEach((category) => bindUpload(section.id, category));
   appendSiteFooter(main);
 }
-
 function renderExamCollection() {
   const total = examFileCount();
-  const catOf = (mId, scKey) =>
-    EXAM_CATS.find((category) => category.key === "exam_" + mId + "_" + scKey);
-  const otherCat = EXAM_CATS.find((category) => category.key === "exam_other");
+  const catOf = (mId, scKey) => EXAM_CATS.find((c) => c.key === `exam_${mId}_${scKey}`);
+  const otherCat = EXAM_CATS.find((c) => c.key === "exam_other");
   const main = $("main");
   main.replaceChildren(cloneTemplate("tpl-exam-main"));
   main.querySelector('[data-field="progressText"]').textContent = total;
-  main
-    .querySelector('[data-field="progressRing"]')
-    .setAttribute(
-      "stroke-dasharray",
-      `${(Math.min(total / 20, 1) * 100.53).toFixed(1)} 100.53`,
-    );
-  main.querySelector('[data-field="progressSummary"]').textContent =
-    `共 ${total} 份试卷 · 六大模块各分三类 + 综合真题`;
+  main.querySelector('[data-field="progressRing"]').setAttribute("stroke-dasharray", `${(Math.min(total / 20, 1) * 100.53).toFixed(1)} 100.53`);
+  main.querySelector('[data-field="progressSummary"]').textContent = `共 ${total} 份试卷 · 六大模块各分三类 + 综合真题`;
 
   EXAM_MODULES.forEach((module) => {
     const group = cloneTemplate("tpl-exam-group");
     group.querySelector('[data-field="bar"]').style.background = module.color;
     const sectionLabel = group.querySelector(".section-label");
-    sectionLabel.insertBefore(
-      document.createTextNode(`${module.label} 试卷`),
-      sectionLabel.querySelector(".hint"),
-    );
+    sectionLabel.insertBefore(document.createTextNode(`${module.label} 试卷`), sectionLabel.querySelector(".hint"));
     const cards = group.querySelector('[data-slot="cards"]');
-    EXAM_SUBCATS.forEach((subcategory) => {
-      cards.appendChild(
-        createUploadCard(EXAM_COLLECTION_ID, catOf(module.id, subcategory.key)),
-      );
-    });
+    EXAM_SUBCATS.forEach((sub) => cards.appendChild(createUploadCard(EXAM_COLLECTION_ID, catOf(module.id, sub.key))));
     main.appendChild(group);
   });
 
   const otherGroup = cloneTemplate("tpl-exam-other-group");
-  otherGroup.querySelector('[data-field="bar"]').style.background =
-    otherCat.color;
-  otherGroup
-    .querySelector('[data-slot="cards"]')
-    .appendChild(createUploadCard(EXAM_COLLECTION_ID, otherCat));
+  otherGroup.querySelector('[data-field="bar"]').style.background = otherCat.color;
+  otherGroup.querySelector('[data-slot="cards"]').appendChild(createUploadCard(EXAM_COLLECTION_ID, otherCat));
   main.appendChild(otherGroup);
   EXAM_CATS.forEach((category) => bindUpload(EXAM_COLLECTION_ID, category));
   appendSiteFooter(main);
 }
-
 function createUploadCard(sid, category) {
   const files = filesOf(sid, category.key);
   const card = templateElement("tpl-upload-card");
@@ -1593,28 +1335,23 @@ function createUploadCard(sid, category) {
   const drop = card.querySelector('[data-field="drop"]');
   drop.dataset.cat = category.key;
   drop.prepend(svg("upload"));
-  drop.querySelector('[data-field="uploadTitle"]').textContent =
-    `+ 上传${category.label}`;
-  drop.querySelector('[data-field="uploadHint"]').textContent =
-    `${category.hint} · 支持拖拽`;
+  drop.querySelector('[data-field="uploadTitle"]').textContent = `+ 上传${category.label}`;
+  drop.querySelector('[data-field="uploadHint"]').textContent = `${category.hint} · 支持拖拽`;
   const input = card.querySelector('[data-field="input"]');
   input.dataset.input = category.key;
   input.accept = category.accept;
   const list = card.querySelector('[data-slot="files"]');
-  if (files.length)
-    files.forEach((file) => list.appendChild(createFileRow(file)));
+  if (files.length) files.forEach((file) => list.appendChild(createFileRow(file)));
   else list.appendChild(templateElement("tpl-empty-file"));
   return card;
 }
-
 function createFileRow(file) {
   const row = templateElement("tpl-file-row");
   row.querySelector('[data-field="extension"]').textContent = extOf(file.name);
   const name = row.querySelector('[data-field="name"]');
   name.textContent = file.name;
   name.title = file.name;
-  row.querySelector('[data-field="meta"]').textContent =
-    `${fmtSize(file.size)} · ${fmtTime(file.addedAt)}`;
+  row.querySelector('[data-field="meta"]').textContent = `${fmtSize(file.size)} · ${fmtTime(file.addedAt)}`;
   const select = row.querySelector('[data-field="select"]');
   if (select) {
     select.checked = selectedResourceIds.has(file.id);
@@ -1628,98 +1365,26 @@ function createFileRow(file) {
   row.querySelectorAll("[data-act]").forEach((button) => {
     button.dataset.key = file.key;
     const action = button.dataset.act;
-    if (action === "associate") {
-      button.textContent = "↗";
-      button.setAttribute("aria-label", "关联其他章节");
-      return;
-    }
-    const iconName =
-      action === "preview"
-        ? "preview"
-        : action === "download"
-          ? "download"
-          : "delete";
-    button.appendChild(svg(iconName));
+    const iconMap = { preview: "preview", download: "download", associate: "associate", delete: "delete" };
+    button.appendChild(svg(iconMap[action] || "preview"));
   });
   return row;
 }
 function updateBatchBar() {
   let bar = document.getElementById("batchBar");
-  if (!batchMode) {
-    bar?.remove();
-    return;
-  }
+  if (!batchMode) { bar?.remove(); return; }
   if (!bar) {
     bar = document.createElement("div");
     bar.id = "batchBar";
     bar.className = "batch-bar";
     document.body.appendChild(bar);
   }
-  bar.innerHTML = `<span>已选择 ${selectedResourceIds.size} 个资源</span><button id="batchAssociate">批量关联章节</button><button id="batchDelete">移入回收站</button>`;
+  bar.innerHTML = `<span>已选择 ${selectedResourceIds.size} 个资源</span><button type="button" id="batchAssociate">批量关联章节</button><button type="button" id="batchDelete" class="batch-del-btn">移入回收站</button>`;
   bar.querySelector("#batchDelete").onclick = batchDeleteSelected;
-  bar.querySelector("#batchAssociate").onclick = async () => {
+  bar.querySelector("#batchAssociate").onclick = () => {
     const records = fileMeta.filter((x) => selectedResourceIds.has(x.id));
-    if (!records.length) {
-      toast("请先勾选资源");
-      return;
-    }
-    const first = records[0];
-    openAssociationEditor(first);
-    // 将相同勾选结果批量写入其他选中资源，编辑器保存按钮接管提交。
-    const save = $("modalBody").querySelector(".association-save");
-    save.textContent = `将所选章节应用到 ${records.length} 个资源`;
-    const original = save.onclick;
-    save.onclick = async () => {
-      const ids = [
-        ...$("modalBody").querySelectorAll(".association-list input:checked"),
-      ].map((x) => x.value);
-      if (!ids.length) {
-        toast("至少选择一个小节");
-        return;
-      }
-      try {
-        await ensureConnectedForWrite();
-        const root = rootHandle;
-        const dir = await getDirByPathFrom(
-          root,
-          [PLATFORM_DIR, RESOURCE_DIR],
-          false,
-        );
-        for (const rec of records) {
-          const primaryId =
-            rec.sectionId === EXAM_COLLECTION_ID ? EXAM_COLLECTION_ID : ids[0];
-          const sectionIds =
-            rec.sectionId === EXAM_COLLECTION_ID
-              ? [EXAM_COLLECTION_ID, ...ids]
-              : ids;
-          const updated = { ...rec, sectionId: primaryId, sectionIds };
-          await writeTextFile(
-            dir,
-            `${rec.id}.json`,
-            JSON.stringify(updated, null, 2),
-          );
-        }
-        fileMeta = fileMeta.map((x) => {
-          if (!selectedResourceIds.has(x.id)) return x;
-          const primaryId =
-            x.sectionId === EXAM_COLLECTION_ID ? EXAM_COLLECTION_ID : ids[0];
-          return {
-            ...x,
-            sectionId: primaryId,
-            sectionIds:
-              x.sectionId === EXAM_COLLECTION_ID
-                ? [EXAM_COLLECTION_ID, ...ids]
-                : ids,
-          };
-        });
-        closeModal();
-        setBatchMode(false);
-        renderAll();
-        toast(`已为 ${records.length} 个资源更新章节关联`);
-      } catch (e) {
-        toast("批量关联失败：" + e.message);
-      }
-    };
+    if (!records.length) { toast("请先勾选资源"); return; }
+    openAssociationEditor(records);
   };
 }
 function bindUpload(sid, c) {
@@ -1728,53 +1393,28 @@ function bindUpload(sid, c) {
   const input = main.querySelector(`input[data-input="${c.key}"]`);
   if (!drop || !input) return;
   drop.onclick = () => input.click();
-  input.onchange = () => {
-    if (input.files.length) addFiles(sid, c, input.files);
-    input.value = "";
-  };
-  drop.ondragover = (e) => {
-    e.preventDefault();
-    drop.classList.add("dragover");
-  };
-  drop.ondragleave = (e) => {
-    e.preventDefault();
-    drop.classList.remove("dragover");
-  };
-  drop.ondrop = (e) => {
-    e.preventDefault();
-    drop.classList.remove("dragover");
-    if (e.dataTransfer.files.length) addFiles(sid, c, e.dataTransfer.files);
-  };
+  input.onchange = () => { if (input.files.length) addFiles(sid, c, input.files); input.value = ""; };
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("dragover"); };
+  drop.ondragleave = (e) => { e.preventDefault(); drop.classList.remove("dragover"); };
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("dragover"); if (e.dataTransfer.files.length) addFiles(sid, c, e.dataTransfer.files); };
 }
-async function addFiles(sid, c, fileList) {
-  if (!rootHandle || connectionState !== "connected") {
-    toast("请先点击顶部“连接网盘”或“恢复连接”");
-    return;
-  }
-  const files = Array.from(fileList || []);
-  if (!files.length) {
-    toast("未检测到可上传的文件（列表为空）");
-    return;
-  }
-  try {
-    await ensureConnectedForWrite();
-  } catch (e) {
-    toast("写入前权限校验失败：" + (e.message || e));
-    console.error("ensureConnectedForWrite 失败:", e);
-    return;
-  }
 
-  if (uploadInProgress) {
-    toast("已有上传任务正在进行，请稍后再试");
-    return;
-  }
+/* ==================== 上传 / 文件操作 / 预览 ==================== */
+async function addFiles(sid, c, fileList) {
+  if (!rootHandle || connectionState !== "connected") { toast("请先点击顶部“连接网盘”或“恢复连接”"); return; }
+  const files = Array.from(fileList || []);
+  if (!files.length) { toast("未检测到可上传的文件（列表为空）"); return; }
+  try { await ensureConnectedForWrite(); }
+  catch (e) { toast("写入前权限校验失败：" + (e.message || e)); return; }
+
+  if (uploadInProgress) { toast("已有上传任务正在进行，请稍后再试"); return; }
   uploadInProgress = true;
   const operationRoot = rootHandle;
   let succeeded = 0;
   const failures = [];
-  for (let fileIndex = 0; fileIndex < files.length; fileIndex++) {
-    const file = files[fileIndex];
-    showProgress("正在上传资源", fileIndex, files.length, file.name);
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    showProgress("正在上传资源", i, files.length, file.name);
     const id = makeId();
     const storedName = `${id}__${safeFileName(file.name)}`;
     const relativePath = [PLATFORM_DIR, FILE_DIR, sid, c.key, storedName];
@@ -1785,30 +1425,18 @@ async function addFiles(sid, c, fileList) {
     try {
       resourceDir = await ensureDir(operationRoot, relativePath.slice(0, -1));
       step = "创建文件句柄";
-      const fileHandle = await resourceDir.getFileHandle(storedName, {
-        create: true,
-      });
-      step = "创建写入流";
-      const writable = await fileHandle.createWritable();
+      const fileHandle = await resourceDir.getFileHandle(storedName, { create: true });
       step = "写入文件内容";
-      try {
-        await writable.write(file);
-        step = "关闭写入流（落盘）";
-        await writable.close();
-      } catch (writeErr) {
-        try {
-          await writable.abort();
-        } catch (_) {
-          /* 写入流可能已经关闭 */
-        }
-        throw writeErr;
-      }
+      const writable = await fileHandle.createWritable();
+      try { await writable.write(file); await writable.close(); }
+      catch (wErr) { try { await writable.abort(); } catch (_) {} throw wErr; }
 
+      const normalizedSid = normalizeSectionId(sid);
       const record = {
         id,
         key: id,
-        sectionId: normalizeSectionId(sid),
-        sectionIds: [normalizeSectionId(sid)],
+        sectionId: normalizedSid,
+        sectionIds: [normalizedSid],
         cat: c.key,
         name: file.name,
         size: file.size,
@@ -1816,95 +1444,46 @@ async function addFiles(sid, c, fileList) {
         addedAt: Date.now(),
         relativePath,
       };
-      step = "获取索引目录";
-      indexDir = await getDirByPathFrom(
-        operationRoot,
-        [PLATFORM_DIR, RESOURCE_DIR],
-        true,
-      );
       step = "写入公共索引 JSON";
+      indexDir = await getDirByPathFrom(operationRoot, [PLATFORM_DIR, RESOURCE_DIR], true);
       indexWriteStarted = true;
-      await writeTextFile(
-        indexDir,
-        `${id}.json`,
-        JSON.stringify(record, null, 2),
-      );
+      await writeTextFile(indexDir, `${id}.json`, JSON.stringify(record, null, 2));
       fileMeta.push(record);
       succeeded++;
-      showProgress("正在上传资源", fileIndex + 1, files.length, file.name);
+      showProgress("正在上传资源", i + 1, files.length, file.name);
     } catch (err) {
       const reason = `[${step}] ${err.name || "Error"}: ${err.message || err}`;
-      const rollbackErrors = [];
-      // 上传失败时尽量回滚半成品，避免共享盘留下无法被索引发现的文件。
-      if (indexDir && indexWriteStarted) {
-        try {
-          await indexDir.removeEntry(`${id}.json`);
-        } catch (rollbackErr) {
-          rollbackErrors.push("索引回滚失败：" + rollbackErr.message);
-        }
-      }
-      if (resourceDir) {
-        try {
-          await resourceDir.removeEntry(storedName);
-        } catch (rollbackErr) {
-          if (rollbackErr.name !== "NotFoundError")
-            rollbackErrors.push("文件回滚失败：" + rollbackErr.message);
-        }
-      }
-      const fullReason = rollbackErrors.length
-        ? `${reason}；${rollbackErrors.join("；")}。请运行“检查索引”`
-        : reason;
-      console.error("上传失败 ->", file.name, fullReason, err);
-      failures.push(`${file.name}：${fullReason}`);
+      if (indexDir && indexWriteStarted) await indexDir.removeEntry(`${id}.json`).catch(() => {});
+      if (resourceDir) await resourceDir.removeEntry(storedName).catch(() => {});
+      console.error("上传失败 ->", file.name, reason, err);
+      failures.push(`${file.name}：${reason}`);
     }
   }
-
-  renderMain();
-  renderTOC();
-  updateFooterStat();
-
+  renderAll();
   uploadInProgress = false;
   const progressPanel = document.getElementById("taskProgress");
   if (progressPanel) {
     progressPanel.querySelector("b").textContent = "上传任务完成";
-    progressPanel.querySelector("small").textContent =
-      `成功 ${succeeded} 个，失败 ${failures.length} 个`;
-    setTimeout(() => progressPanel.remove(), 5000);
+    progressPanel.querySelector("small").textContent = `成功 ${succeeded} 个，失败 ${failures.length} 个`;
+    setTimeout(() => progressPanel.remove(), 4500);
   }
-  if (failures.length) {
-    console.warn("本次上传失败详情：", failures);
-    toast(`成功 ${succeeded} 个，失败 ${failures.length} 个｜${failures[0]}`);
-  } else {
-    toast(`已上传 ${succeeded} 个文件到学校网盘「${c.label}」`);
-  }
+  if (failures.length) toast(`成功 ${succeeded} 个，失败 ${failures.length} 个｜${failures[0]}`);
+  else toast(`已上传 ${succeeded} 个文件到学校网盘「${c.label}」`);
 }
 async function handleFileAct(act, key) {
   const rec = fileMeta.find((f) => f.id === key || f.key === key);
-  if (!rec) {
-    toast("资源索引不存在，请刷新公共索引");
-    return;
-  }
+  if (!rec) { toast("资源索引不存在，请刷新公共索引"); return; }
   try {
-    if (act === "associate") {
-      openAssociationEditor(rec);
-      return;
-    }
+    if (act === "associate") { openAssociationEditor(rec); return; }
     if (act === "delete") {
-      const ok = await askConfirm(
-        "移入回收站？",
-        "移入回收站",
-        `「${rec.name}」将移入共享回收站，可恢复或永久删除。`,
-        true,
-      );
+      const ok = await askConfirm("移入回收站？", "移入回收站", `「${rec.name}」将移入共享回收站，可恢复或永久删除。`, true);
       if (!ok) return;
       await ensureConnectedForWrite();
       const operationRoot = rootHandle;
       await trashOneRecord(rec, operationRoot);
       fileMeta = fileMeta.filter((f) => f.id !== rec.id && f.key !== rec.key);
       await refreshTrashIndex(operationRoot);
-      renderMain();
-      renderTOC();
-      updateFooterStat();
+      renderAll();
       toast("已移入回收站，可在顶部回收站中恢复");
     } else {
       const handle = await resolveFileHandle(rec);
@@ -1925,77 +1504,50 @@ async function handleFileAct(act, key) {
 }
 function openPreview(rec) {
   const modal = $("modal");
-  if (modal._url) {
-    URL.revokeObjectURL(modal._url);
-    modal._url = null;
-  }
+  if (modal._url) { URL.revokeObjectURL(modal._url); modal._url = null; }
   const url = URL.createObjectURL(rec.blob);
   const type = (rec.type || "").toLowerCase();
   const name = rec.name.toLowerCase();
   const body = $("modalBody");
   body.replaceChildren();
   let preview;
-  if (
-    type.startsWith("image/") ||
-    /\.(gif|png|jpe?g|webp|svg|bmp)$/.test(name)
-  ) {
-    preview = document.createElement("img");
-    preview.alt = rec.name;
-    preview.src = url;
+  if (type.startsWith("image/") || /\.(gif|png|jpe?g|webp|svg|bmp)$/.test(name)) {
+    preview = document.createElement("img"); preview.alt = rec.name; preview.src = url;
   } else if (type.startsWith("video/") || /\.(mp4|webm|mov|ogv)$/.test(name)) {
-    preview = document.createElement("video");
-    preview.src = url;
-    preview.controls = true;
-    preview.autoplay = true;
-    preview.preload = "metadata";
-    preview.addEventListener(
-      "error",
-      () => {
-        const fallback = document.createElement("div");
-        fallback.className = "modal-fallback";
-        fallback.textContent =
-          "当前浏览器无法解码此视频格式或编码，请下载后使用本地播放器打开。";
-        preview.replaceWith(fallback);
-      },
-      { once: true },
-    );
+    preview = document.createElement("video"); preview.src = url; preview.controls = true; preview.autoplay = true; preview.preload = "metadata";
+    preview.addEventListener("error", () => {
+      const fallback = document.createElement("div");
+      fallback.className = "modal-fallback";
+      fallback.textContent = "当前浏览器无法解码此视频格式或编码，请下载后使用本地播放器打开。";
+      preview.replaceWith(fallback);
+    }, { once: true });
   } else if (type.startsWith("audio/") || /\.(mp3|wav|ogg|m4a)$/.test(name)) {
-    preview = document.createElement("audio");
-    preview.src = url;
-    preview.controls = true;
+    preview = document.createElement("audio"); preview.src = url; preview.controls = true;
   } else if (type === "application/pdf" || name.endsWith(".pdf")) {
-    preview = document.createElement("iframe");
-    preview.src = url;
-    preview.title = rec.name;
+    preview = document.createElement("iframe"); preview.src = url; preview.title = rec.name;
   } else {
     preview = templateElement("tpl-preview-fallback");
-    preview.querySelector('[data-field="extension"]').textContent = extOf(
-      rec.name,
-    );
+    preview.querySelector('[data-field="extension"]').textContent = extOf(rec.name);
     preview.querySelector('[data-field="name"]').textContent = rec.name;
-    preview.querySelector('[data-field="meta"]').textContent =
-      `${fmtSize(rec.size)} · 该格式暂不支持在线预览`;
+    preview.querySelector('[data-field="meta"]').textContent = `${fmtSize(rec.size)} · 该格式暂不支持在线预览`;
     const download = preview.querySelector('[data-field="download"]');
     download.href = url;
     download.download = rec.name;
-    download.style.background = "var(--brand)";
-    download.style.border = "none";
+    download.classList.add("btn-primary");
   }
   body.appendChild(preview);
   $("modalTitle").textContent = rec.name;
-  $("modal").classList.add("show");
-  $("modal")._url = url;
+  modal.classList.add("show");
+  modal._url = url;
 }
 function closeModal() {
-  $("modal").classList.remove("show");
-  if ($("modal")._url) {
-    URL.revokeObjectURL($("modal")._url);
-    $("modal")._url = null;
-  }
+  const modal = $("modal");
+  modal.classList.remove("show");
+  if (modal._url) { URL.revokeObjectURL(modal._url); modal._url = null; }
   $("modalBody").replaceChildren();
 }
 
-/* ==================== 教学记录备份（资源文件与公共索引已在 SMB 中） ==================== */
+/* ==================== 教学记录备份 ==================== */
 async function exportBackup() {
   clearTimeout(textTimer);
   flushText();
@@ -2006,18 +1558,16 @@ async function exportBackup() {
   });
   const payload = {
     app: "高中物理教学工作台",
-    version: 2,
+    version: 2.1,
     exportedAt: Date.now(),
     texts,
     notice: "资源文件及公共索引保存在学校 SMB 网盘，不包含在本备份中。",
   };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], {
-    type: "application/json",
-  });
-  const d = new Date(),
-    stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
-  const url = URL.createObjectURL(blob),
-    a = document.createElement("a");
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const d = new Date();
+  const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
   a.href = url;
   a.download = `高中物理教学记录备份_${stamp}.json`;
   a.click();
@@ -2033,15 +1583,8 @@ function importBackup() {
     if (!f) return;
     try {
       const p = JSON.parse(await f.text());
-      if (
-        !p ||
-        p.app !== "高中物理教学工作台" ||
-        !p.texts ||
-        typeof p.texts !== "object" ||
-        Array.isArray(p.texts)
-      ) {
-        toast("备份文件格式不正确");
-        return;
+      if (!p || p.app !== "高中物理教学工作台" || !p.texts || typeof p.texts !== "object" || Array.isArray(p.texts)) {
+        toast("备份文件格式不正确"); return;
       }
       const entries = Object.entries(p.texts);
       for (const [sid, t] of entries) {
@@ -2058,20 +1601,10 @@ function importBackup() {
           throw new Error(`第 ${sid} 条记录的数据结构无效，未导入任何内容`);
         }
       }
-      if (
-        !(await askConfirm(
-          "导入教学记录",
-          "确认导入",
-          `备份包含 ${Object.keys(p.texts || {}).length} 节教学记录。导入将覆盖对应章节的本机记录；学校网盘中的文件不会改变，是否继续？`,
-          true,
-        ))
-      )
+      if (!(await askConfirm("导入教学记录", "确认导入", `备份包含 ${entries.length} 节教学记录。导入将覆盖对应章节的本机记录；学校网盘中的文件不会改变，是否继续？`, true)))
         return;
       for (const [sid, t] of entries)
-        setText(normalizeSectionId(sid), {
-          mistakes: t.mistakes || "",
-          reflection: t.reflection || "",
-        });
+        setText(normalizeSectionId(sid), { mistakes: t.mistakes || "", reflection: t.reflection || "" });
       renderAll();
       toast("教学记录导入完成");
     } catch (e) {
@@ -2081,6 +1614,7 @@ function importBackup() {
   };
   inp.click();
 }
+
 function renderAll() {
   renderModGrid();
   renderTOC();
@@ -2090,16 +1624,30 @@ function renderAll() {
 }
 
 /* ==================== 事件绑定 & 初始化 ==================== */
-$("btnToggleAll").onclick = () => {
-  const m = CURRICULUM.find((x) => x.id === curModId);
-  const allOpen = m.chapters.every((_, ci) =>
-    openChapters.has(m.id + ":" + ci),
-  );
-  if (allOpen) {
-    m.chapters.forEach((_, ci) => openChapters.delete(m.id + ":" + ci));
+$("btnMenuToggle").onclick = toggleSidebar;
+$("sidebarBackdrop").onclick = closeMobileSidebar;
+let previousNarrowSidebarMode = isNarrowSidebarMode();
+window.addEventListener("resize", () => {
+  const currentMode = isNarrowSidebarMode();
+  if (currentMode !== previousNarrowSidebarMode) {
+    previousNarrowSidebarMode = currentMode;
+    handleSidebarBreakpointChange();
   } else {
-    expandAllCurrentModule();
+    syncSidebarToggleUI();
   }
+});
+$("btnToggleAll").onclick = () => {
+  if (searchQ.trim()) return;
+  const m = CURRICULUM.find((x) => x.id === curModId);
+  if (!m) return;
+  const allOpen = m.chapters.length > 0 && m.chapters.every((_, ci) =>
+    openChapters.has(`${m.id}:${ci}`),
+  );
+  m.chapters.forEach((_, ci) => {
+    const key = `${m.id}:${ci}`;
+    if (allOpen) openChapters.delete(key);
+    else openChapters.add(key);
+  });
   renderTOC();
 };
 $("searchInput").oninput = (e) => {
@@ -2122,10 +1670,7 @@ $("btnWelcomeConnect").onclick = connectShare;
 $("btnCheckIndex").onclick = checkAndRepairIndex;
 $("btnRefresh").onclick = async () => {
   try {
-    if (!rootHandle) {
-      toast("请先连接网盘");
-      return;
-    }
+    if (!rootHandle) { toast("请先连接网盘"); return; }
     if (!(await requestWritePermission(rootHandle))) {
       connectionState = "needs-permission";
       updateConnectionUI("网盘授权已失效，请恢复连接", false);
@@ -2133,36 +1678,27 @@ $("btnRefresh").onclick = async () => {
       return;
     }
     await refreshPublicIndex(true);
-  } catch (e) {
-    toast("刷新失败：" + (e.message || e));
-  }
+  } catch (e) { toast("刷新失败：" + (e.message || e)); }
 };
 $("modalClose").onclick = closeModal;
-$("modal").onclick = (e) => {
-  if (e.target === $("modal")) closeModal();
-};
+$("modal").onclick = (e) => { if (e.target === $("modal")) closeModal(); };
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     closeModal();
+    closeMobileSidebar();
     if ($("confirmMask")._done) $("confirmMask")._done(false);
   }
 });
-/* 事件委托：统一处理所有文件行的 预览/下载/删除 按钮，避免 :has() 兼容问题 */
+syncSidebarToggleUI();
 $("main").addEventListener("click", (e) => {
   const btn = e.target.closest("[data-act]");
   if (btn) handleFileAct(btn.dataset.act, btn.dataset.key);
 });
-
 window.addEventListener("pagehide", () => {
   clearTimeout(textTimer);
-  try {
-    flushText();
-  } catch (e) {
-    console.warn("页面离开时保存教学记录失败", e);
-  }
+  try { flushText(); } catch (e) { console.warn("页面离开时保存教学记录失败", e); }
 });
 
-/* 启动：先尝试恢复上次授权的共享目录，再渲染工作台 */
 (async function init() {
   try {
     loadTemplates();

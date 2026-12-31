@@ -3,7 +3,6 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#3457d5" />
     <link rel="icon" href="icons/favicon.ico" />
     <link
       rel="icon"
@@ -99,7 +98,26 @@
         </div>
       </div>
     </section>
+
     <div class="topbar">
+      <button
+        class="btn-top menu-toggle"
+        id="btnMenuToggle"
+        type="button"
+        title="收起目录"
+        aria-label="收起目录"
+        aria-controls="sidebar"
+        aria-expanded="true"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M4 7h16M4 12h16M4 17h16" />
+        </svg>
+      </button>
       <div class="logo">
         <svg
           viewBox="0 0 24 24"
@@ -204,12 +222,15 @@
       </button>
     </div>
 
-    <div class="app">
-      <aside class="sidebar">
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+    <div class="app" id="app">
+      <aside class="sidebar" id="sidebar">
         <div class="mod-grid" id="modGrid"></div>
         <div class="toc-head">
           <span id="tocHeadTitle">章节目录</span>
-          <button id="btnToggleAll">全部展开 / 收起</button>
+          <button id="btnToggleAll" type="button" aria-expanded="true">
+            全部收起
+          </button>
         </div>
         <div class="toc" id="toc"></div>
         <div class="footer-stat" id="footerStat"></div>
@@ -251,7 +272,6 @@
 
     <div id="templateHost" hidden>
       <!-- PhyHub 动态界面模板：页面结构集中维护于此文件，app.js 只负责数据和交互。 -->
-
       <template id="tpl-site-footer">
         <footer class="site-footer">
           <p>
@@ -432,6 +452,22 @@
         >
           <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg
       ></template>
+      <template id="tpl-icon-associate"
+        ><svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.9"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path
+            d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11 4.93"
+          />
+          <path
+            d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07L13 19.07"
+          /></svg
+      ></template>
 
       <!-- 工作台内容模板 -->
       <template id="tpl-mod-card">
@@ -447,7 +483,7 @@
       <template id="tpl-toc-list"><div class="toc-list"></div></template>
       <template id="tpl-chapter">
         <div class="chapter">
-          <div class="ch-head">
+          <div class="ch-head" role="button" tabindex="0">
             <span class="ch-name" data-field="title"></span>
             <span class="ch-count" data-field="count"></span>
           </div>
@@ -474,7 +510,9 @@
         </div>
       </template>
       <template id="tpl-search-empty"
-        ><div class="sr-empty">没有匹配的章节，换个关键词试试</div></template
+        ><div class="sr-empty">
+          没有匹配的章节或资源，换个关键词试试
+        </div></template
       >
 
       <template id="tpl-section-main">
@@ -678,19 +716,17 @@
               title="下载"
             ></button>
             <button
+              class="icon-btn"
+              type="button"
+              data-act="associate"
+              title="关联其他章节"
+            ></button>
+            <button
               class="icon-btn del"
               type="button"
               data-act="delete"
               title="移入回收站"
             ></button>
-            <button
-              class="icon-btn"
-              type="button"
-              data-act="associate"
-              title="关联其他章节"
-            >
-              ↗
-            </button>
           </div>
         </li>
       </template>

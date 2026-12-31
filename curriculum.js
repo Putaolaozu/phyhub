@@ -325,7 +325,6 @@ const CURRICULUM = [
   },
 ];
 
-
 /* 永久章节 ID 注册表：章节排序改变不影响 ID。若修改章节/小节名称，请保留旧 ID 并更新本表键。 */
 const SECTION_ID_MAP = {
   "bx1|第一章 运动的描述|1. 质点 参考系": "bx1-s-443d8584ba",
