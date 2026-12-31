@@ -12,7 +12,7 @@
       href="icons/favicon-32.png"
     />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
-    <title>高中物理教学资源共享工作台</title>
+    <title>高中物理教学工作台</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
@@ -149,7 +149,7 @@
         <input
           id="searchInput"
           type="text"
-          placeholder="搜索章节 / 节名…"
+          placeholder="搜索章节、资源文件名…"
           autocomplete="off"
         />
         <button class="clr" id="searchClr" title="清除">×</button>
@@ -175,6 +175,12 @@
         disabled
       >
         检查索引
+      </button>
+      <button class="btn-top" id="btnTrash" title="查看和恢复已删除资源">
+        回收站
+      </button>
+      <button class="btn-top" id="btnBatch" title="进入或退出批量管理">
+        批量管理
       </button>
       <button class="btn-top" id="btnExport" title="导出本机教学记录备份">
         <svg
@@ -647,6 +653,12 @@
       >
       <template id="tpl-file-row">
         <li class="file-row">
+          <input
+            class="file-select"
+            type="checkbox"
+            data-field="select"
+            title="选择资源"
+          />
           <div class="fext" data-field="extension"></div>
           <div class="finfo">
             <div class="fname" data-field="name"></div>
@@ -669,8 +681,16 @@
               class="icon-btn del"
               type="button"
               data-act="delete"
-              title="删除"
+              title="移入回收站"
             ></button>
+            <button
+              class="icon-btn"
+              type="button"
+              data-act="associate"
+              title="关联其他章节"
+            >
+              ↗
+            </button>
           </div>
         </li>
       </template>

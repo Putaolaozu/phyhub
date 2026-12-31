@@ -71,7 +71,7 @@ const CATS = [
     key: "animation",
     label: "动画",
     color: "#0891b2",
-    accept: ".gif,.swf,.html,.mp4,.webm,.svg",
+    accept: ".gif,.html,.mp4,.webm,.svg",
     hint: "仿真 / 交互动画",
     icon: "animation",
   },
@@ -160,6 +160,11 @@ let connectionDb = null;
 let rootHandle = null;
 let connectionState = "none"; // none | needs-permission | needs-reselect | connecting | connected
 let fileMeta = [];
+let corruptedIndexCount = 0;
+let uploadInProgress = false;
+let batchMode = false;
+const selectedResourceIds = new Set();
+let trashRecords = [];
 const TXT_PREFIX = "phywb_txt_";
 
 function openConnectionDB() {
@@ -221,11 +226,18 @@ function setText(sid, obj) {
 }
 function filesOf(sid, cat) {
   return fileMeta
-    .filter((f) => f.sectionId === sid && f.cat === cat)
+    .filter(
+      (f) =>
+        (Array.isArray(f.sectionIds) ? f.sectionIds : [f.sectionId]).includes(
+          sid,
+        ) && f.cat === cat,
+    )
     .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
 }
 function fileCountOf(sid) {
-  return fileMeta.filter((f) => f.sectionId === sid).length;
+  return fileMeta.filter((f) =>
+    (Array.isArray(f.sectionIds) ? f.sectionIds : [f.sectionId]).includes(sid),
+  ).length;
 }
 function hasNoteOf(sid) {
   const t = getText(sid);
@@ -333,6 +345,10 @@ async function ensureConnectedForWrite() {
   }
 }
 async function chooseShareDirectory() {
+  if (uploadInProgress) {
+    toast("上传过程中不能切换网盘，请等待上传完成");
+    return;
+  }
   if (!window.showDirectoryPicker)
     throw new Error("当前浏览器不支持文件夹访问，请使用最新版 Chrome 或 Edge");
 
@@ -455,7 +471,10 @@ async function ensureDir(parent, parts) {
   return current;
 }
 async function getDirByPath(parts, create = false) {
-  let current = rootHandle;
+  return getDirByPathFrom(rootHandle, parts, create);
+}
+async function getDirByPathFrom(baseHandle, parts, create = false) {
+  let current = baseHandle;
   for (const part of parts)
     current = await current.getDirectoryHandle(part, { create });
   return current;
@@ -478,12 +497,15 @@ async function writeTextFile(dirHandle, name, text) {
 async function initialiseShare() {
   await ensureDir(rootHandle, [PLATFORM_DIR, RESOURCE_DIR]);
   await ensureDir(rootHandle, [PLATFORM_DIR, FILE_DIR]);
+  await ensureDir(rootHandle, [PLATFORM_DIR, "recycle"]);
   await refreshPublicIndex(false);
+  await refreshTrashIndex(rootHandle);
 }
 async function refreshPublicIndex(showToast = true) {
   if (!rootHandle) throw new Error("尚未连接网盘");
   const dir = await getDirByPath([PLATFORM_DIR, RESOURCE_DIR], true);
   const records = [];
+  let corrupt = 0;
   for await (const entry of dir.values()) {
     if (entry.kind !== "file" || !entry.name.toLowerCase().endsWith(".json"))
       continue;
@@ -502,8 +524,15 @@ async function refreshPublicIndex(showToast = true) {
         records.push({
           ...data,
           sectionId: normalizeSectionId(data.sectionId),
+          sectionIds:
+            Array.isArray(data.sectionIds) && data.sectionIds.length
+              ? data.sectionIds
+                  .map(normalizeSectionId)
+                  .filter((id) => id === EXAM_COLLECTION_ID || !!SEC_MAP[id])
+              : [normalizeSectionId(data.sectionId)],
         });
     } catch (err) {
+      corrupt++;
       console.warn("跳过无法读取的索引文件：" + entry.name, err);
     }
   }
@@ -515,10 +544,352 @@ async function refreshPublicIndex(showToast = true) {
     }
   }
   fileMeta = Array.from(deduped.values());
+  corruptedIndexCount = corrupt;
   renderAll();
-  if (showToast) toast("公共索引已刷新：" + records.length + " 个资源");
+  if (showToast)
+    toast(
+      `公共索引已刷新：${records.length} 个资源${corrupt ? `；${corrupt} 个索引损坏，请检查控制台` : ""}`,
+    );
   return records.length;
 }
+async function refreshTrashIndex(baseHandle = rootHandle) {
+  trashRecords = [];
+  if (!baseHandle) return trashRecords;
+  const trashDir = await getDirByPathFrom(
+    baseHandle,
+    [PLATFORM_DIR, "recycle"],
+    true,
+  );
+  for await (const entry of trashDir.values()) {
+    if (entry.kind !== "file" || !entry.name.endsWith(".json")) continue;
+    try {
+      const data = JSON.parse(await (await entry.getFile()).text());
+      if (data?.record?.id && Array.isArray(data.record.relativePath))
+        trashRecords.push(data);
+    } catch (e) {
+      console.warn("回收站记录损坏：", entry.name, e);
+    }
+  }
+  return trashRecords;
+}
+async function moveFileBetweenDirs(root, fromPath, toPath) {
+  const fromDir = await getDirByPathFrom(root, fromPath.slice(0, -1), false);
+  const sourceHandle = await fromDir.getFileHandle(fromPath.at(-1));
+  const toDir = await ensureDir(root, toPath.slice(0, -1));
+  const file = await sourceHandle.getFile();
+  const target = await toDir.getFileHandle(toPath.at(-1), { create: true });
+  const writable = await target.createWritable();
+  try {
+    await writable.write(file);
+    await writable.close();
+  } catch (e) {
+    try {
+      await writable.abort();
+    } catch (_) {}
+    throw e;
+  }
+  await fromDir.removeEntry(fromPath.at(-1));
+}
+function showProgress(title, current, total, detail = "") {
+  let panel = document.getElementById("taskProgress");
+  if (!panel) {
+    panel = document.createElement("div");
+    panel.id = "taskProgress";
+    panel.className = "task-progress";
+    document.body.appendChild(panel);
+  }
+  const pct = total ? Math.round((current / total) * 100) : 0;
+  panel.innerHTML = `<b>${escapeHtml(title)}</b><div class="task-track"><i style="width:${pct}%"></i></div><small>${current}/${total} · ${escapeHtml(detail)}</small>`;
+  panel.hidden = false;
+}
+function escapeHtml(value) {
+  return String(value).replace(
+    /[&<>"']/g,
+    (ch) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        ch
+      ],
+  );
+}
+function setBatchMode(enabled) {
+  batchMode = enabled;
+  selectedResourceIds.clear();
+  document.body.classList.toggle("batch-mode", enabled);
+  $("btnBatch").textContent = enabled ? "完成选择" : "批量管理";
+  document.querySelectorAll(".file-select").forEach((el) => {
+    el.checked = false;
+    el.disabled = !enabled;
+  });
+  renderMain();
+  if (enabled) {
+    updateBatchBar();
+    toast("勾选资源后可批量移入回收站或关联章节");
+  } else updateBatchBar();
+}
+async function batchDeleteSelected() {
+  const records = fileMeta.filter((r) => selectedResourceIds.has(r.id));
+  if (!records.length) {
+    toast("请先勾选资源");
+    return;
+  }
+  if (
+    !(await askConfirm(
+      "批量移入回收站",
+      "继续",
+      `将 ${records.length} 个资源移入回收站，可稍后恢复。`,
+      true,
+    ))
+  )
+    return;
+  await ensureConnectedForWrite();
+  const operationRoot = rootHandle;
+  let ok = 0;
+  for (const rec of records) {
+    try {
+      await trashOneRecord(rec, operationRoot);
+      ok++;
+    } catch (e) {
+      console.error("移入回收站失败", rec, e);
+    }
+  }
+  selectedResourceIds.clear();
+  await refreshPublicIndex(false);
+  await refreshTrashIndex(operationRoot);
+  renderAll();
+  toast(`已移入回收站 ${ok}/${records.length} 个资源`);
+}
+async function trashOneRecord(rec, operationRoot = rootHandle) {
+  const safePath = validateResourceRecord(rec);
+  const trashDir = await getDirByPathFrom(
+    operationRoot,
+    [PLATFORM_DIR, "recycle"],
+    true,
+  );
+  const trashName = `${rec.id}__${safeFileName(rec.name)}`;
+  const trashPath = [PLATFORM_DIR, "recycle", trashName];
+  await moveFileBetweenDirs(operationRoot, safePath, trashPath);
+  try {
+    await writeTextFile(
+      trashDir,
+      `${rec.id}.json`,
+      JSON.stringify(
+        { record: rec, trashPath, deletedAt: Date.now() },
+        null,
+        2,
+      ),
+    );
+  } catch (e) {
+    // 索引写入失败时尽力把真实文件放回原位，避免孤儿文件。
+    try {
+      await moveFileBetweenDirs(operationRoot, trashPath, safePath);
+    } catch (rollback) {
+      console.error("回收站回滚失败", rollback);
+    }
+    throw e;
+  }
+  const indexDir = await getDirByPathFrom(
+    operationRoot,
+    [PLATFORM_DIR, RESOURCE_DIR],
+    false,
+  );
+  await indexDir.removeEntry(`${rec.id}.json`).catch((e) => {
+    if (e.name !== "NotFoundError") throw e;
+  });
+}
+function validateTrashEntry(item) {
+  if (!item || !item.record) throw new Error("回收站记录无效");
+  validateResourceRecord(item.record);
+  const path = item.trashPath;
+  if (
+    !Array.isArray(path) ||
+    path.length !== 3 ||
+    path[0] !== PLATFORM_DIR ||
+    path[1] !== "recycle" ||
+    typeof path[2] !== "string" ||
+    !path[2] ||
+    /[\\/]/.test(path[2]) ||
+    !path[2].startsWith(item.record.id + "__")
+  ) {
+    throw new Error("回收站文件路径无效，已阻止操作");
+  }
+  return path;
+}
+function openAssociationEditor(rec) {
+  const body = $("modalBody");
+  body.replaceChildren();
+  const title = document.createElement("p");
+  title.textContent = `选择「${rec.name}」所属的教材小节（可多选）：`;
+  body.appendChild(title);
+  const current = new Set(
+    (Array.isArray(rec.sectionIds) ? rec.sectionIds : [rec.sectionId]).filter(
+      (id) => id !== EXAM_COLLECTION_ID,
+    ),
+  );
+  const wrap = document.createElement("div");
+  wrap.className = "association-list";
+  ALL_SECTIONS.forEach((sec) => {
+    const label = document.createElement("label");
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.value = sec.id;
+    cb.checked = current.has(sec.id);
+    label.append(
+      cb,
+      document.createTextNode(`${sec.mName} › ${sec.cTitle} › ${sec.title}`),
+    );
+    wrap.appendChild(label);
+  });
+  body.appendChild(wrap);
+  const save = document.createElement("button");
+  save.className = "btn-top association-save";
+  save.textContent = "保存关联";
+  save.onclick = async () => {
+    const ids = [...wrap.querySelectorAll("input:checked")].map((x) => x.value);
+    if (!ids.length) {
+      toast("至少保留一个教材小节");
+      return;
+    }
+    try {
+      await ensureConnectedForWrite();
+      const root = rootHandle;
+      const primaryId =
+        rec.sectionId === EXAM_COLLECTION_ID ? EXAM_COLLECTION_ID : ids[0];
+      const updated = {
+        ...rec,
+        sectionId: primaryId,
+        sectionIds:
+          rec.sectionId === EXAM_COLLECTION_ID
+            ? [EXAM_COLLECTION_ID, ...ids]
+            : ids,
+      };
+      const dir = await getDirByPathFrom(
+        root,
+        [PLATFORM_DIR, RESOURCE_DIR],
+        false,
+      );
+      await writeTextFile(
+        dir,
+        `${rec.id}.json`,
+        JSON.stringify(updated, null, 2),
+      );
+      fileMeta = fileMeta.map((x) => (x.id === rec.id ? updated : x));
+      closeModal();
+      renderAll();
+      toast("章节关联已更新");
+    } catch (e) {
+      toast("保存关联失败：" + e.message);
+    }
+  };
+  body.appendChild(save);
+  $("modalTitle").textContent = "多章节关联";
+  $("modal").classList.add("show");
+}
+async function openTrash() {
+  if (!rootHandle || connectionState !== "connected") {
+    toast("请先连接网盘");
+    return;
+  }
+  await refreshTrashIndex();
+  const body = $("modalBody");
+  body.replaceChildren();
+  if (!trashRecords.length) {
+    body.textContent = "回收站为空。";
+  } else
+    trashRecords
+      .sort((a, b) => (b.deletedAt || 0) - (a.deletedAt || 0))
+      .forEach((item) => {
+        const row = document.createElement("div");
+        row.className = "trash-row";
+        const info = document.createElement("span");
+        info.textContent = `${item.record.name} · ${fmtTime(item.deletedAt)}`;
+        const restore = document.createElement("button");
+        restore.className = "btn-top";
+        restore.textContent = "恢复";
+        restore.onclick = async () => {
+          try {
+            await ensureConnectedForWrite();
+            const root = rootHandle;
+            const trashPath = validateTrashEntry(item);
+            const record = item.record;
+            const dest = record.relativePath;
+            // 不覆盖同名目标：原始 UUID 文件名冲突时停止并提示。
+            const destDir = await ensureDir(root, dest.slice(0, -1));
+            try {
+              await destDir.getFileHandle(dest.at(-1));
+              throw new Error("原位置已存在同名文件，请先处理冲突");
+            } catch (e) {
+              if (e.message.includes("同名")) throw e;
+              if (e.name !== "NotFoundError") throw e;
+            }
+            await moveFileBetweenDirs(root, trashPath, dest);
+            const idx = await getDirByPathFrom(
+              root,
+              [PLATFORM_DIR, RESOURCE_DIR],
+              true,
+            );
+            await writeTextFile(
+              idx,
+              `${record.id}.json`,
+              JSON.stringify(record, null, 2),
+            );
+            const tr = await getDirByPathFrom(
+              root,
+              [PLATFORM_DIR, "recycle"],
+              false,
+            );
+            await tr.removeEntry(`${record.id}.json`);
+            await refreshPublicIndex(false);
+            await refreshTrashIndex();
+            renderAll();
+            openTrash();
+            toast("资源已恢复");
+          } catch (e) {
+            toast("恢复失败：" + e.message);
+          }
+        };
+        const remove = document.createElement("button");
+        remove.className = "btn-top danger-btn";
+        remove.textContent = "永久删除";
+        remove.onclick = async () => {
+          if (
+            !(await askConfirm(
+              "永久删除",
+              "删除",
+              `「${item.record.name}」将无法恢复。`,
+              true,
+            ))
+          )
+            return;
+          try {
+            await ensureConnectedForWrite();
+            const root = rootHandle;
+            const trashPath = validateTrashEntry(item);
+            const d = await getDirByPathFrom(
+              root,
+              trashPath.slice(0, -1),
+              false,
+            );
+            await d.removeEntry(trashPath.at(-1));
+            const tr = await getDirByPathFrom(
+              root,
+              [PLATFORM_DIR, "recycle"],
+              false,
+            );
+            await tr.removeEntry(`${item.record.id}.json`);
+            await refreshTrashIndex();
+            openTrash();
+            toast("已永久删除");
+          } catch (e) {
+            toast("删除失败：" + e.message);
+          }
+        };
+        row.append(info, restore, remove);
+        body.appendChild(row);
+      });
+  $("modalTitle").textContent = `回收站（${trashRecords.length}）`;
+  $("modal").classList.add("show");
+}
+
 function safeFileName(name) {
   const cleaned = String(name)
     .replace(/[\\/:*?"<>|]/g, "_")
@@ -531,13 +902,44 @@ function makeId() {
     ? crypto.randomUUID()
     : Date.now().toString(36) + "_" + Math.random().toString(36).slice(2);
 }
-async function resolveFileHandle(record) {
-  if (!rootHandle) throw new Error("请先连接学校网盘");
-  if (!Array.isArray(record.relativePath) || record.relativePath.length < 2)
-    throw new Error("资源路径信息不完整");
-  const dirs = record.relativePath.slice(0, -1);
-  const dir = await getDirByPath(dirs, false);
-  return dir.getFileHandle(record.relativePath.at(-1));
+function validateResourceRecord(record) {
+  if (!record || typeof record !== "object" || typeof record.id !== "string")
+    throw new Error("资源记录无效");
+  const path = record.relativePath;
+  if (
+    !Array.isArray(path) ||
+    path.length !== 5 ||
+    path.some(
+      (x) =>
+        typeof x !== "string" ||
+        !x ||
+        x === "." ||
+        x === ".." ||
+        /[\\/]/.test(x),
+    )
+  )
+    throw new Error("资源路径不符合平台目录规范，已阻止访问");
+  if (path[0] !== PLATFORM_DIR || path[1] !== FILE_DIR)
+    throw new Error("资源路径超出平台文件目录，已阻止访问");
+  const sid = normalizeSectionId(path[2]);
+  if (!(sid === EXAM_COLLECTION_ID || SEC_MAP[sid]))
+    throw new Error("资源所属章节无效");
+  if (
+    !(
+      CATS.some((x) => x.key === path[3]) ||
+      EXAM_CATS.some((x) => x.key === path[3])
+    )
+  )
+    throw new Error("资源类别无效");
+  if (!path[4].startsWith(record.id + "__"))
+    throw new Error("文件名与资源 ID 不匹配");
+  return path;
+}
+async function resolveFileHandle(record, baseHandle = rootHandle) {
+  if (!baseHandle) throw new Error("请先连接学校网盘");
+  const path = validateResourceRecord(record);
+  const dir = await getDirByPathFrom(baseHandle, path.slice(0, -1), false);
+  return dir.getFileHandle(path.at(-1));
 }
 
 function pathKey(parts) {
@@ -632,7 +1034,11 @@ async function checkAndRepairIndex() {
       try {
         const file = await item.handle.getFile();
         const record = inferRecordFromPath(item.relativePath, file);
-        if (record && !fileMeta.some((existing) => existing.id === record.id)) {
+        if (
+          record &&
+          (!fileMeta.some((existing) => existing.id === record.id) ||
+            missingRecords.some((missing) => missing.id === record.id))
+        ) {
           recoverable.push(record);
         } else {
           unsupported.push(item.relativePath.join("/"));
@@ -642,7 +1048,12 @@ async function checkAndRepairIndex() {
       }
     }
 
-    if (!missingRecords.length && !recoverable.length && !unsupported.length) {
+    if (
+      !missingRecords.length &&
+      !recoverable.length &&
+      !unsupported.length &&
+      !corruptedIndexCount
+    ) {
       toast(`索引检查完成：${fileMeta.length} 条记录全部正常`);
       return;
     }
@@ -655,6 +1066,7 @@ async function checkAndRepairIndex() {
       `已登记但实际文件不存在：${missingRecords.length} 条`,
       `实际文件存在但缺少索引：${unindexedFiles.length} 个（其中可自动补建 ${recoverable.length} 个）`,
       `无法自动识别的文件：${unsupported.length} 个`,
+      `损坏或无法解析的索引 JSON：${corruptedIndexCount} 个（保留原文件，需人工处理）`,
       ...previewUnsupported,
       "确认修复后，将删除指向不存在文件的索引，并为可识别文件补建索引；不会删除任何实际教学文件。",
     ].join("\n");
@@ -665,7 +1077,11 @@ async function checkAndRepairIndex() {
       return;
     }
 
-    const indexDir = await getDirByPath([PLATFORM_DIR, RESOURCE_DIR], true);
+    const indexDir = await getDirByPathFrom(
+      operationRoot,
+      [PLATFORM_DIR, RESOURCE_DIR],
+      true,
+    );
     let repaired = 0;
     let failed = 0;
     for (const record of recoverable) {
@@ -795,12 +1211,15 @@ function askConfirm(title, yesText, msg, danger) {
     yes.className = "cbtn " + (danger ? "danger" : "primary");
     $("confirmMask").classList.add("show");
     const done = (v) => {
+      if ($("confirmMask")._done !== done) return;
+      $("confirmMask")._done = null;
       $("confirmMask").classList.remove("show");
       yes.onclick = null;
       $("confirmNo").onclick = null;
       $("confirmMask").onclick = null;
       res(v);
     };
+    $("confirmMask")._done = done;
     yes.onclick = () => done(true);
     $("confirmNo").onclick = () => done(false);
     $("confirmMask").onclick = (e) => {
@@ -928,29 +1347,88 @@ function renderSearch() {
   const hits = ALL_SECTIONS.filter((section) =>
     (section.title + section.cTitle + section.mName).toLowerCase().includes(q),
   );
-  $("tocHeadTitle").textContent = `搜索结果（${hits.length}）`;
+  const fileHits = fileMeta
+    .filter((file) => {
+      const primaryId =
+        Array.isArray(file.sectionIds) && file.sectionIds.length
+          ? file.sectionIds[0]
+          : file.sectionId;
+      const section = SEC_MAP[normalizeSectionId(primaryId)];
+      const ids =
+        Array.isArray(file.sectionIds) && file.sectionIds.length
+          ? file.sectionIds
+          : [file.sectionId];
+      const sectionText = ids
+        .map((id) => {
+          const sec = SEC_MAP[normalizeSectionId(id)];
+          return sec ? `${sec.mName} ${sec.cTitle} ${sec.title}` : "试卷合集";
+        })
+        .join(" ");
+      return `${file.name} ${file.cat} ${sectionText} ${file.type || ""}`
+        .toLowerCase()
+        .includes(q);
+    })
+    .slice(0, 100);
+  $("tocHeadTitle").textContent =
+    `搜索结果（${hits.length} 个章节 · ${fileHits.length} 个资源）`;
   const toc = $("toc");
   toc.replaceChildren();
-  if (!hits.length) {
+  if (!hits.length && !fileHits.length) {
     toc.appendChild(templateElement("tpl-search-empty"));
     return;
   }
-  hits.forEach((section) => {
-    const item = templateElement("tpl-search-item");
-    item.dataset.sid = section.id;
-    item.querySelector('[data-field="path"]').textContent =
-      `${section.mName} › ${section.cTitle}`;
-    item.querySelector('[data-field="title"]').textContent = section.title;
-    item.onclick = () => {
-      curModId = section.mId;
-      openChapters = new Set();
-      expandAllCurrentModule();
-      selectSection(section.id);
-      renderModGrid();
-    };
-    toc.appendChild(item);
-  });
+  if (hits.length) {
+    const heading = document.createElement("div");
+    heading.className = "search-group-title";
+    heading.textContent = "教材章节";
+    toc.appendChild(heading);
+    hits.forEach((section) => {
+      const item = templateElement("tpl-search-item");
+      item.dataset.sid = section.id;
+      item.querySelector('[data-field="path"]').textContent =
+        `${section.mName} › ${section.cTitle}`;
+      item.querySelector('[data-field="title"]').textContent = section.title;
+      item.onclick = () => {
+        curModId = section.mId;
+        openChapters = new Set();
+        expandAllCurrentModule();
+        selectSection(section.id);
+        renderModGrid();
+      };
+      toc.appendChild(item);
+    });
+  }
+  if (fileHits.length) {
+    const heading = document.createElement("div");
+    heading.className = "search-group-title";
+    heading.textContent = `共享资源（最多显示100条）`;
+    toc.appendChild(heading);
+    fileHits.forEach((file) => {
+      const item = templateElement("tpl-search-item");
+      const primaryId =
+        Array.isArray(file.sectionIds) && file.sectionIds.length
+          ? file.sectionIds[0]
+          : file.sectionId;
+      const section = SEC_MAP[normalizeSectionId(primaryId)];
+      item.querySelector('[data-field="path"]').textContent =
+        `${section ? `${section.mName} › ${section.cTitle} › ${section.title}` : "试卷合集"} · ${file.cat}`;
+      item.querySelector('[data-field="title"]').textContent = file.name;
+      item.onclick = () => {
+        if (section) {
+          curModId = section.mId;
+          selectSection(section.id);
+          renderModGrid();
+        } else {
+          curSecId = EXAM_COLLECTION_ID;
+          renderMain();
+        }
+        handleFileAct("preview", file.id);
+      };
+      toc.appendChild(item);
+    });
+  }
 }
+
 function updateFooterStat() {
   const filled = ALL_SECTIONS.filter(
     (s) => fileCountOf(s.id) || hasNoteOf(s.id),
@@ -1137,17 +1615,112 @@ function createFileRow(file) {
   name.title = file.name;
   row.querySelector('[data-field="meta"]').textContent =
     `${fmtSize(file.size)} · ${fmtTime(file.addedAt)}`;
+  const select = row.querySelector('[data-field="select"]');
+  if (select) {
+    select.checked = selectedResourceIds.has(file.id);
+    select.disabled = !batchMode;
+    select.onchange = () => {
+      if (select.checked) selectedResourceIds.add(file.id);
+      else selectedResourceIds.delete(file.id);
+      updateBatchBar();
+    };
+  }
   row.querySelectorAll("[data-act]").forEach((button) => {
     button.dataset.key = file.key;
+    const action = button.dataset.act;
+    if (action === "associate") {
+      button.textContent = "↗";
+      button.setAttribute("aria-label", "关联其他章节");
+      return;
+    }
     const iconName =
-      button.dataset.act === "preview"
+      action === "preview"
         ? "preview"
-        : button.dataset.act === "download"
+        : action === "download"
           ? "download"
           : "delete";
     button.appendChild(svg(iconName));
   });
   return row;
+}
+function updateBatchBar() {
+  let bar = document.getElementById("batchBar");
+  if (!batchMode) {
+    bar?.remove();
+    return;
+  }
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "batchBar";
+    bar.className = "batch-bar";
+    document.body.appendChild(bar);
+  }
+  bar.innerHTML = `<span>已选择 ${selectedResourceIds.size} 个资源</span><button id="batchAssociate">批量关联章节</button><button id="batchDelete">移入回收站</button>`;
+  bar.querySelector("#batchDelete").onclick = batchDeleteSelected;
+  bar.querySelector("#batchAssociate").onclick = async () => {
+    const records = fileMeta.filter((x) => selectedResourceIds.has(x.id));
+    if (!records.length) {
+      toast("请先勾选资源");
+      return;
+    }
+    const first = records[0];
+    openAssociationEditor(first);
+    // 将相同勾选结果批量写入其他选中资源，编辑器保存按钮接管提交。
+    const save = $("modalBody").querySelector(".association-save");
+    save.textContent = `将所选章节应用到 ${records.length} 个资源`;
+    const original = save.onclick;
+    save.onclick = async () => {
+      const ids = [
+        ...$("modalBody").querySelectorAll(".association-list input:checked"),
+      ].map((x) => x.value);
+      if (!ids.length) {
+        toast("至少选择一个小节");
+        return;
+      }
+      try {
+        await ensureConnectedForWrite();
+        const root = rootHandle;
+        const dir = await getDirByPathFrom(
+          root,
+          [PLATFORM_DIR, RESOURCE_DIR],
+          false,
+        );
+        for (const rec of records) {
+          const primaryId =
+            rec.sectionId === EXAM_COLLECTION_ID ? EXAM_COLLECTION_ID : ids[0];
+          const sectionIds =
+            rec.sectionId === EXAM_COLLECTION_ID
+              ? [EXAM_COLLECTION_ID, ...ids]
+              : ids;
+          const updated = { ...rec, sectionId: primaryId, sectionIds };
+          await writeTextFile(
+            dir,
+            `${rec.id}.json`,
+            JSON.stringify(updated, null, 2),
+          );
+        }
+        fileMeta = fileMeta.map((x) => {
+          if (!selectedResourceIds.has(x.id)) return x;
+          const primaryId =
+            x.sectionId === EXAM_COLLECTION_ID ? EXAM_COLLECTION_ID : ids[0];
+          return {
+            ...x,
+            sectionId: primaryId,
+            sectionIds:
+              x.sectionId === EXAM_COLLECTION_ID
+                ? [EXAM_COLLECTION_ID, ...ids]
+                : ids,
+          };
+        });
+        closeModal();
+        setBatchMode(false);
+        renderAll();
+        toast(`已为 ${records.length} 个资源更新章节关联`);
+      } catch (e) {
+        toast("批量关联失败：" + e.message);
+      }
+    };
+  };
 }
 function bindUpload(sid, c) {
   const main = $("main");
@@ -1191,9 +1764,17 @@ async function addFiles(sid, c, fileList) {
     return;
   }
 
+  if (uploadInProgress) {
+    toast("已有上传任务正在进行，请稍后再试");
+    return;
+  }
+  uploadInProgress = true;
+  const operationRoot = rootHandle;
   let succeeded = 0;
   const failures = [];
-  for (const file of files) {
+  for (let fileIndex = 0; fileIndex < files.length; fileIndex++) {
+    const file = files[fileIndex];
+    showProgress("正在上传资源", fileIndex, files.length, file.name);
     const id = makeId();
     const storedName = `${id}__${safeFileName(file.name)}`;
     const relativePath = [PLATFORM_DIR, FILE_DIR, sid, c.key, storedName];
@@ -1202,7 +1783,7 @@ async function addFiles(sid, c, fileList) {
     let indexDir = null;
     let indexWriteStarted = false;
     try {
-      resourceDir = await ensureDir(rootHandle, relativePath.slice(0, -1));
+      resourceDir = await ensureDir(operationRoot, relativePath.slice(0, -1));
       step = "创建文件句柄";
       const fileHandle = await resourceDir.getFileHandle(storedName, {
         create: true,
@@ -1227,6 +1808,7 @@ async function addFiles(sid, c, fileList) {
         id,
         key: id,
         sectionId: normalizeSectionId(sid),
+        sectionIds: [normalizeSectionId(sid)],
         cat: c.key,
         name: file.name,
         size: file.size,
@@ -1235,7 +1817,11 @@ async function addFiles(sid, c, fileList) {
         relativePath,
       };
       step = "获取索引目录";
-      indexDir = await getDirByPath([PLATFORM_DIR, RESOURCE_DIR], true);
+      indexDir = await getDirByPathFrom(
+        operationRoot,
+        [PLATFORM_DIR, RESOURCE_DIR],
+        true,
+      );
       step = "写入公共索引 JSON";
       indexWriteStarted = true;
       await writeTextFile(
@@ -1245,6 +1831,7 @@ async function addFiles(sid, c, fileList) {
       );
       fileMeta.push(record);
       succeeded++;
+      showProgress("正在上传资源", fileIndex + 1, files.length, file.name);
     } catch (err) {
       const reason = `[${step}] ${err.name || "Error"}: ${err.message || err}`;
       const rollbackErrors = [];
@@ -1276,6 +1863,14 @@ async function addFiles(sid, c, fileList) {
   renderTOC();
   updateFooterStat();
 
+  uploadInProgress = false;
+  const progressPanel = document.getElementById("taskProgress");
+  if (progressPanel) {
+    progressPanel.querySelector("b").textContent = "上传任务完成";
+    progressPanel.querySelector("small").textContent =
+      `成功 ${succeeded} 个，失败 ${failures.length} 个`;
+    setTimeout(() => progressPanel.remove(), 5000);
+  }
   if (failures.length) {
     console.warn("本次上传失败详情：", failures);
     toast(`成功 ${succeeded} 个，失败 ${failures.length} 个｜${failures[0]}`);
@@ -1290,31 +1885,27 @@ async function handleFileAct(act, key) {
     return;
   }
   try {
+    if (act === "associate") {
+      openAssociationEditor(rec);
+      return;
+    }
     if (act === "delete") {
       const ok = await askConfirm(
-        "确定删除该文件？",
-        "删除文件",
-        `「${rec.name}」将从学校网盘永久删除，确定继续吗？`,
+        "移入回收站？",
+        "移入回收站",
+        `「${rec.name}」将移入共享回收站，可恢复或永久删除。`,
         true,
       );
       if (!ok) return;
       await ensureConnectedForWrite();
-      const fileDir = await getDirByPath(rec.relativePath.slice(0, -1), false);
-      await fileDir.removeEntry(rec.relativePath.at(-1));
-      // 先删除真实文件，再删除索引；索引删除失败时明确提示，交由索引检查修复。
-      const indexDir = await getDirByPath([PLATFORM_DIR, RESOURCE_DIR], false);
-      try {
-        await indexDir.removeEntry(`${rec.id || rec.key}.json`);
-        fileMeta = fileMeta.filter((f) => f.id !== rec.id && f.key !== rec.key);
-        toast("已从共享网盘删除文件");
-      } catch (indexErr) {
-        fileMeta = fileMeta.filter((f) => f.id !== rec.id && f.key !== rec.key);
-        console.error("实际文件已删除，但索引 JSON 未能删除", indexErr);
-        toast("实际文件已删除，但索引清理失败；请点击“检查索引”修复");
-      }
+      const operationRoot = rootHandle;
+      await trashOneRecord(rec, operationRoot);
+      fileMeta = fileMeta.filter((f) => f.id !== rec.id && f.key !== rec.key);
+      await refreshTrashIndex(operationRoot);
       renderMain();
       renderTOC();
       updateFooterStat();
+      toast("已移入回收站，可在顶部回收站中恢复");
     } else {
       const handle = await resolveFileHandle(rec);
       const blob = await handle.getFile();
@@ -1356,6 +1947,18 @@ function openPreview(rec) {
     preview.src = url;
     preview.controls = true;
     preview.autoplay = true;
+    preview.preload = "metadata";
+    preview.addEventListener(
+      "error",
+      () => {
+        const fallback = document.createElement("div");
+        fallback.className = "modal-fallback";
+        fallback.textContent =
+          "当前浏览器无法解码此视频格式或编码，请下载后使用本地播放器打开。";
+        preview.replaceWith(fallback);
+      },
+      { once: true },
+    );
   } else if (type.startsWith("audio/") || /\.(mp3|wav|ogg|m4a)$/.test(name)) {
     preview = document.createElement("audio");
     preview.src = url;
@@ -1394,6 +1997,8 @@ function closeModal() {
 
 /* ==================== 教学记录备份（资源文件与公共索引已在 SMB 中） ==================== */
 async function exportBackup() {
+  clearTimeout(textTimer);
+  flushText();
   const texts = {};
   ALL_SECTIONS.forEach((s) => {
     const t = getText(s.id);
@@ -1428,9 +2033,30 @@ function importBackup() {
     if (!f) return;
     try {
       const p = JSON.parse(await f.text());
-      if (p.app !== "高中物理教学工作台" || !p.texts) {
+      if (
+        !p ||
+        p.app !== "高中物理教学工作台" ||
+        !p.texts ||
+        typeof p.texts !== "object" ||
+        Array.isArray(p.texts)
+      ) {
         toast("备份文件格式不正确");
         return;
+      }
+      const entries = Object.entries(p.texts);
+      for (const [sid, t] of entries) {
+        const normalized = normalizeSectionId(sid);
+        if (
+          !SEC_MAP[normalized] ||
+          !t ||
+          typeof t !== "object" ||
+          Array.isArray(t) ||
+          (t.mistakes != null && typeof t.mistakes !== "string") ||
+          (t.reflection != null && typeof t.reflection !== "string") ||
+          (t.updatedAt != null && !Number.isFinite(Number(t.updatedAt)))
+        ) {
+          throw new Error(`第 ${sid} 条记录的数据结构无效，未导入任何内容`);
+        }
       }
       if (
         !(await askConfirm(
@@ -1441,13 +2067,16 @@ function importBackup() {
         ))
       )
         return;
-      for (const [sid, t] of Object.entries(p.texts))
-        setText(normalizeSectionId(sid), t);
+      for (const [sid, t] of entries)
+        setText(normalizeSectionId(sid), {
+          mistakes: t.mistakes || "",
+          reflection: t.reflection || "",
+        });
       renderAll();
       toast("教学记录导入完成");
     } catch (e) {
       console.error(e);
-      toast("导入失败：文件格式有误");
+      toast("导入失败：" + (e.message || "文件格式有误"));
     }
   };
   inp.click();
@@ -1457,6 +2086,7 @@ function renderAll() {
   renderTOC();
   renderMain();
   updateFooterStat();
+  if (batchMode) updateBatchBar();
 }
 
 /* ==================== 事件绑定 & 初始化 ==================== */
@@ -1483,6 +2113,8 @@ $("searchClr").onclick = () => {
   $("searchClr").style.display = "none";
   renderTOC();
 };
+$("btnTrash").onclick = openTrash;
+$("btnBatch").onclick = () => setBatchMode(!batchMode);
 $("btnExport").onclick = exportBackup;
 $("btnImport").onclick = importBackup;
 $("btnConnect").onclick = connectShare;
@@ -1512,13 +2144,22 @@ $("modal").onclick = (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     closeModal();
-    $("confirmMask").classList.remove("show");
+    if ($("confirmMask")._done) $("confirmMask")._done(false);
   }
 });
 /* 事件委托：统一处理所有文件行的 预览/下载/删除 按钮，避免 :has() 兼容问题 */
 $("main").addEventListener("click", (e) => {
   const btn = e.target.closest("[data-act]");
   if (btn) handleFileAct(btn.dataset.act, btn.dataset.key);
+});
+
+window.addEventListener("pagehide", () => {
+  clearTimeout(textTimer);
+  try {
+    flushText();
+  } catch (e) {
+    console.warn("页面离开时保存教学记录失败", e);
+  }
 });
 
 /* 启动：先尝试恢复上次授权的共享目录，再渲染工作台 */

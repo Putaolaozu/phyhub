@@ -1248,3 +1248,182 @@ input[type="file"] {
     margin-top: 16px;
   }
 }
+
+/* V1.1：全局搜索分组与小屏适配 */
+.search-group-title {
+  padding: 12px 12px 6px;
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.sr-item {
+  cursor: pointer;
+}
+.sr-item:hover {
+  background: var(--brand-soft);
+}
+@media (max-width: 760px) {
+  body {
+    overflow: auto;
+    min-height: 100%;
+  }
+  .topbar {
+    height: auto;
+    min-height: 58px;
+    padding: 10px 12px;
+    gap: 9px;
+    flex-wrap: wrap;
+  }
+  .title h1 {
+    font-size: 15px;
+  }
+  .title .sub {
+    display: none;
+  }
+  .topbar .spacer {
+    display: none;
+  }
+  .search {
+    order: 10;
+    width: 100%;
+    flex: 1 0 100%;
+  }
+  .connection-status {
+    max-width: 100%;
+    font-size: 11px;
+  }
+  .btn-top {
+    font-size: 11px;
+    padding: 7px 9px;
+  }
+}
+
+/* V2.0：批量管理、回收站与上传任务 */
+.file-select {
+  display: none;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--brand);
+  flex-shrink: 0;
+}
+.batch-mode .file-select {
+  display: block;
+}
+.batch-bar {
+  position: fixed;
+  z-index: 45;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: var(--shadow-lg);
+}
+.batch-bar span {
+  font-size: 13px;
+  font-weight: 700;
+}
+.batch-bar button {
+  border: 0;
+  border-radius: 7px;
+  padding: 8px 12px;
+  background: var(--brand);
+  color: #fff;
+  cursor: pointer;
+}
+.batch-bar button:last-child {
+  background: #b42318;
+}
+.task-progress {
+  position: fixed;
+  z-index: 60;
+  right: 18px;
+  bottom: 18px;
+  width: min(360px, calc(100vw - 36px));
+  padding: 13px 15px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+}
+.task-progress b {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.task-progress small {
+  display: block;
+  margin-top: 7px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.task-track {
+  height: 7px;
+  background: #e8edf6;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.task-track i {
+  display: block;
+  height: 100%;
+  background: var(--brand);
+  border-radius: 8px;
+  transition: width 0.2s;
+}
+.trash-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  margin-bottom: 8px;
+}
+.trash-row span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.trash-row button {
+  flex-shrink: 0;
+}
+.danger-btn {
+  background: #a52b25 !important;
+}
+.association-list {
+  width: 100%;
+  max-height: 55vh;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+  margin: 14px 0;
+}
+.association-list label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #fff;
+  font-size: 12px;
+  cursor: pointer;
+}
+.association-list input {
+  margin-top: 3px;
+  accent-color: var(--brand);
+}
+.association-save {
+  align-self: flex-end;
+}
